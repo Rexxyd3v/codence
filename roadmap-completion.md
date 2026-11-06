@@ -20,8 +20,9 @@ Live mode uses the Express API, Firebase Authentication, and MySQL. Demo mode is
 - [x] Add the MySQL connection, initial migration, and account/project storage.
 - [x] Add relational workspace tables and a backfill from the earlier project JSON column.
 - [x] Separate demo data from live workspaces.
-- [ ] Create and configure the real Firebase project and MySQL database.
-- [ ] Run the migration against the configured MySQL database.
+- [x] Configure Aiven MySQL and verify the TLS connection.
+- [x] Apply the migrations to Aiven `defaultdb` and verify all 11 Codence tables.
+- [x] Configure the Firebase web app and Admin credentials, and verify that `localhost` is authorized.
 - [ ] Verify email signup, reset email, Google login, and username login with real accounts.
 
 ## 3. Projects, invitations, and tasks
@@ -63,7 +64,9 @@ The backend reads and writes separate project, membership, task, file, version, 
 | Local API tests | Passed with stubbed identity, storage, and AI for the workspace test |
 | Browser sign-in layout | Passed at desktop and mobile sizes |
 | Demo username and Google flow | Passed |
-| Firebase, MySQL, and live AI | Ready for configuration and live verification |
+| Aiven MySQL | Migration applied and 11 tables verified over TLS |
+| Firebase | Admin access, web API key, and localhost verified. Interactive sign-in checks pending. |
+| Live AI | Configuration and live verification pending |
 | Hosted deployment, backup/restore, and student pilot | Pending |
 
 Start with **Live setup** and **First live check** in the README. Then follow [Cloud deployment with Aiven and Render](README.md#cloud-deployment-with-aiven-and-render) to provision MySQL, run the migration, and deploy the web service. Verify backups and run the upload → review → publish → task workflow with two student accounts.

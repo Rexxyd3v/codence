@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { initials } from '../data/storage.js'
 
 export function Icon({ name, className = '' }) {
@@ -28,8 +28,14 @@ export function Button({ children, icon, kind = 'secondary', type = 'button', ..
   </button>
 }
 
-export function Avatar({ name }) {
-  return <span className="avatar" aria-hidden="true">{initials(name)}</span>
+export function Avatar({ name, photoURL }) {
+  const [failedPhoto, setFailedPhoto] = useState(null)
+  const showPhoto = photoURL && photoURL !== failedPhoto
+  return <span className="avatar" aria-hidden="true">
+    {showPhoto
+      ? <img src={photoURL} alt="" referrerPolicy="no-referrer" onError={() => setFailedPhoto(photoURL)} />
+      : initials(name)}
+  </span>
 }
 
 export function Badge({ children, tone = 'neutral' }) {

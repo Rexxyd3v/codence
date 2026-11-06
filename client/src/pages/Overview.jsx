@@ -34,10 +34,6 @@ export default function Overview({ project, go, openFile, resumeDraft }) {
           ))}
         </div>
       </div>
-      <div className="signal-art">
-        <img className="signal-dark" src="/assets/signal.svg" alt="" />
-        <img className="signal-light" src="/assets/signal-light.svg" alt="" />
-      </div>
     </section>
     <div className="overview-columns">
       <section className="panel activity-panel desktop-copy">

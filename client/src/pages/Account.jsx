@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Button, Heading } from '../components/ui.jsx'
+import { Avatar, Button, Heading } from '../components/ui.jsx'
 
 export function Account({ user, updateUsername, resendVerification, refreshAccount }) {
   const [message, setMessage] = useState('')
@@ -10,6 +10,10 @@ export function Account({ user, updateUsername, resendVerification, refreshAccou
       const username = new FormData(event.currentTarget).get('username')
       if (await updateUsername(username)) setMessage('Username saved.')
     }}>
+      <div className="actions">
+        <Avatar name={user.name} photoURL={user.photoURL} />
+        <strong>{user.name}</strong>
+      </div>
       <label>Email<input value={user.email} readOnly /></label>
       <label>Username<input name="username" defaultValue={user.username || ''} pattern="[A-Za-z0-9_]{3,30}" maxLength={30} required /></label>
       <Button kind="primary" type="submit">Save username</Button>

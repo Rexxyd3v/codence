@@ -17,7 +17,10 @@ export function useAccount() {
         await current.getIdToken(true)
       }
       const next = await request('/me', { account: current })
-      if (auth.currentUser?.uid === current.uid) setProfile(next)
+      const googleProfile = current.providerData.find(provider => provider.providerId === 'google.com')
+      if (auth.currentUser?.uid === current.uid) {
+        setProfile({ ...next, photoURL: googleProfile?.photoURL || current.photoURL })
+      }
     } catch (error) {
       if (auth.currentUser?.uid === current.uid) setError(authMessage(error))
     }

@@ -63,7 +63,7 @@ export default function Workspace({ page, project, user, theme, setTheme, signOu
         {settingLinks.map(link => navLink(link))}
       </nav>
       <button className="sidebar-profile" onClick={signOut} title="Sign out">
-        <Avatar name={user.name} />
+        <Avatar name={user.name} photoURL={user.photoURL} />
         <span><strong>{user.name}</strong><small>Student workspace</small></span>
       </button>
     </aside>
@@ -79,7 +79,7 @@ export default function Workspace({ page, project, user, theme, setTheme, signOu
           <span className="private-label"><Icon name="lock" />Private workspace</span>
           <ThemeSwitch theme={theme} setTheme={setTheme} />
           <details className="profile-menu">
-            <summary aria-label="Account menu"><Avatar name={user.name} /></summary>
+            <summary aria-label="Account menu"><Avatar name={user.name} photoURL={user.photoURL} /></summary>
             <div className="profile-links">
               <strong>{user.name}</strong>
               <a href="#projects">My projects</a>

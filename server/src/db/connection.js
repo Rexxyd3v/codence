@@ -10,6 +10,11 @@ export function database() {
     fail(503, 'Configure MySQL in server/.env, then run the database migration.')
   }
   const tls = process.env.MYSQL_TLS !== 'false'
+  const caPem = process.env.MYSQL_CA_PEM
+  const caFile = process.env.MYSQL_CA_FILE
+  let ca
+  if (tls && caPem) ca = caPem.replace(/\\n/g, '\n')
+  else if (tls && caFile) ca = readFileSync(caFile, 'utf8')
   pool = mysql.createPool({
     host: process.env.MYSQL_HOST,
     port: Number(process.env.MYSQL_PORT || 3306),
@@ -20,7 +25,7 @@ export function database() {
     connectTimeout: 8000,
     ssl: tls ? {
       rejectUnauthorized: true,
-      ca: process.env.MYSQL_CA_FILE ? readFileSync(process.env.MYSQL_CA_FILE, 'utf8') : undefined,
+      ca,
     } : undefined,
   })
   return pool
