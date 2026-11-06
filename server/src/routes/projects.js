@@ -1,14 +1,27 @@
-import { Router } from 'express'
+import { Router, json } from 'express'
 import { randomBytes, randomUUID } from 'node:crypto'
 import {
   checkProjectSize, createProject, draftFields, filePath, hashInvite, memberRole, projectFields,
-  publicProject, publishVersion, saveDraft, writeTask,
+  publicProject, publishVersion, saveDraft, statuses, writeTask,
 } from '../services/projects.js'
 import { emailAddress, fail, field } from '../services/validation.js'
+import { can, editorPermissions, projectMember, recordAudit, requirePermission } from '../services/permissions.js'
+import { uploadLimits } from '../config/uploadLimits.js'
 
 export function projectRoutes(store, authenticate) {
   const router = Router()
   router.use('/projects', authenticate)
+  const parseMetadata = json({ limit: '2mb' })
+  // JSON can use six bytes to encode one text byte, plus request metadata.
+  const parseFile = json({ limit: '8mb' })
+  const parseFolder = json({ limit: '64mb' })
+  router.use('/projects', (request, response, next) => {
+    if (request.method === 'POST') {
+      if (/^\/[^/]+\/(files|drafts)\/batch\/?$/i.test(request.path)) return parseFolder(request, response, next)
+      if (/^\/[^/]+\/(publish|drafts(?:\/submit)?)\/?$/i.test(request.path)) return parseFile(request, response, next)
+    }
+    return parseMetadata(request, response, next)
+  })
 
   router.get('/projects', async (request, response) => {
     const projects = await store.list(request.identity.id)
@@ -30,10 +43,11 @@ export function projectRoutes(store, authenticate) {
     response.json(publicProject(project, request.identity))
   })
 
-  function mutate(role, operation) {
+  function mutate(access, operation) {
     return async (request, response) => {
       const { project, result } = await store.change(request.params.id, project => {
-        memberRole(project, request.identity, role)
+        if (access === 'Owner') memberRole(project, request.identity, 'Owner')
+        else if (access) requirePermission(project, request.identity, access)
         const result = operation(project, request)
         checkProjectSize(project)
         return result
@@ -48,47 +62,103 @@ export function projectRoutes(store, authenticate) {
   router.patch('/projects/:id', mutate('Owner', (project, request) => {
     Object.assign(project, projectFields(request.body))
   }))
-  router.delete('/projects/:id', mutate('Owner', () => ({ deleteProject: true })))
+  router.delete('/projects/:id', mutate('Owner', (project, request) => {
+    recordAudit(project, request.identity, 'projects.delete', project.id)
+    return { deleteProject: true }
+  }))
 
-  router.post('/projects/:id/tasks', mutate('Editor', (project, request) => writeTask(project, request.body)))
-  router.patch('/projects/:id/tasks/:task', mutate('Editor', (project, request) => writeTask(project, request.body, request.params.task)))
-  router.delete('/projects/:id/tasks/:task', mutate('Editor', (project, request) => {
+  router.post('/projects/:id/tasks', mutate('tasks.manage', (project, request) => writeTask(project, request.body)))
+  router.patch('/projects/:id/tasks/:task', mutate(null, (project, request) => {
+    const member = projectMember(project, request.identity)
+    if (can(member, 'tasks.manage')) return writeTask(project, request.body, request.params.task)
+    requirePermission(project, request.identity, 'tasks.updateAssigned')
+    const task = project.tasks.find(entry => entry.id === request.params.task)
+    if (!task || task.assigneeId !== request.identity.id) fail(403, 'You can only update your assigned tasks.')
+    if (Object.keys(request.body || {}).some(key => key !== 'status')) fail(403, 'You can only change the task status.')
+    if (!statuses.includes(request.body?.status)) fail(400, 'Choose a valid task status.')
+    task.status = request.body.status
+  }))
+  router.delete('/projects/:id/tasks/:task', mutate('tasks.delete', (project, request) => {
     const id = request.params.task
     if (!project.tasks.some(task => task.id === id)) fail(404, 'Task not found.')
     project.tasks = project.tasks.filter(task => task.id !== id)
     for (const file of project.files) for (const version of file.versions) if (version.taskId === id) version.taskId = ''
-    for (const draft of project.drafts) if (draft.taskId === id) draft.taskId = ''
+    for (const draft of project.drafts) if (draft.taskId === id) Object.assign(draft, { taskId: '', submissionId: null })
+    recordAudit(project, request.identity, 'tasks.delete', id)
   }))
 
-  router.post('/projects/:id/drafts', mutate('Editor', (project, request) => {
+  router.post('/projects/:id/drafts', mutate('files.draft', (project, request) => {
     const draft = draftFields(project, request.body, request.identity)
     saveDraft(project, draft)
     return { draftId: draft.id }
   }))
-  router.delete('/projects/:id/drafts/:draft', mutate('Editor', (project, request) => {
+  router.delete('/projects/:id/drafts/:draft', mutate('files.draft', (project, request) => {
+    if (!project.drafts.some(draft => draft.id === request.params.draft && draft.authorId === request.identity.id)) {
+      fail(404, 'Draft not found.')
+    }
     project.drafts = project.drafts.filter(draft => !(draft.id === request.params.draft && draft.authorId === request.identity.id))
   }))
-  router.post('/projects/:id/publish', mutate('Editor', (project, request) =>
-    publishVersion(project, draftFields(project, request.body, request.identity), request.identity)))
-  router.post('/projects/:id/restore', mutate('Editor', (project, request) => {
+  router.post('/projects/:id/drafts/submit', mutate('files.draft', (project, request) => {
+    const draft = draftFields(project, request.body, request.identity)
+    const latest = project.files.find(file => file.path === draft.path)?.versions[0]
+    if ((latest?.number ?? null) !== draft.base) {
+      saveDraft(project, draft)
+      return { conflict: true, draftId: draft.id }
+    }
+    draft.submissionId = randomUUID()
+    saveDraft(project, draft)
+    recordAudit(project, request.identity, 'drafts.submit', draft.path, { draftId: draft.id })
+    return { draftId: draft.id }
+  }))
+  router.post('/projects/:id/drafts/:draft/publish', mutate('files.publish', (project, request) => {
+    const draft = project.drafts.find(entry => entry.id === request.params.draft && entry.submissionId)
+    if (!draft) fail(404, 'Submitted draft not found.')
+    if (draft.submissionId !== request.body?.submissionId) fail(409, 'The submission changed. Review the latest draft before publishing.')
+    const author = project.members.find(member => member.id === draft.authorId)
+    if (!author || !can(author, 'files.draft')) fail(409, 'The draft author no longer has draft access.')
+    const result = publishVersion(project, draft, author, request.identity)
+    return result.conflict ? { ...result, returnedToAuthor: true } : result
+  }))
+  router.post('/projects/:id/publish', mutate('files.publish', (project, request) => {
+    requirePermission(project, request.identity, 'files.draft')
+    return publishVersion(project, draftFields(project, request.body, request.identity), request.identity)
+  }))
+  router.post('/projects/:id/restore', mutate('files.restore', (project, request) => {
+    requirePermission(project, request.identity, 'files.publish')
     const path = filePath(request.body?.path)
     const old = project.files.find(file => file.path === path)?.versions.find(version => version.number === request.body.version)
     if (!old) fail(404, 'Version not found.')
     const draft = draftFields(project, { ...request.body, content: old.content, taskId: old.taskId, note: 'Restored v' + old.number }, request.identity)
-    return publishVersion(project, draft, request.identity)
+    return publishVersion(project, draft, request.identity, request.identity, 'files.restore')
   }))
-  router.post('/projects/:id/files/batch', mutate('Editor', (project, request) => {
+  function readBatch(project, request) {
     const entries = request.body?.entries
-    if (!Array.isArray(entries) || !entries.length || entries.length > 50) fail(400, 'Upload between 1 and 50 files.')
-    const drafts = entries.map(entry => draftFields(project, { ...entry, base: null, note: 'Folder upload' }, request.identity))
-    if (drafts.reduce((size, draft) => size + Buffer.byteLength(draft.content), 0) > 500_000) fail(400, 'Limit folder uploads to 500 KB.')
+    if (!Array.isArray(entries) || !entries.length || entries.length > uploadLimits.batchFiles) {
+      fail(400, 'Upload between 1 and 250 files.')
+    }
+    const drafts = entries.map(entry => draftFields(project, {
+      path: entry?.path, content: entry?.content, taskId: entry?.taskId, base: null, note: 'Folder upload',
+    }, request.identity))
+    if (drafts.reduce((size, draft) => size + Buffer.byteLength(draft.content), 0) > uploadLimits.batchBytes) {
+      fail(400, 'Limit folder uploads to 10 MB.')
+    }
+    return drafts
+  }
+  router.post('/projects/:id/drafts/batch', mutate('files.draft', (project, request) => {
+    const drafts = readBatch(project, request)
+    for (const draft of drafts) saveDraft(project, draft)
+    return { draftId: drafts[0].id }
+  }))
+  router.post('/projects/:id/files/batch', mutate('files.publish', (project, request) => {
+    requirePermission(project, request.identity, 'files.draft')
+    const drafts = readBatch(project, request)
     for (const draft of drafts) {
       if (project.files.some(file => file.path.toLowerCase() === draft.path.toLowerCase())) fail(409, 'Duplicate file: ' + draft.path)
       publishVersion(project, draft, request.identity)
     }
     return { published: drafts[0].path }
   }))
-  router.delete('/projects/:id/files', mutate('Editor', (project, request) => {
+  router.delete('/projects/:id/files', mutate('files.delete', (project, request) => {
     const path = filePath(request.query.path)
     const file = project.files.find(entry => entry.path === path)
     if (!file) fail(404, 'File not found.')
@@ -98,6 +168,26 @@ export function projectRoutes(store, authenticate) {
     project.files = project.files.filter(entry => entry.path !== path)
     project.activity = project.activity.filter(entry => entry.path !== path)
     project.drafts = project.drafts.filter(entry => entry.path !== path)
+    recordAudit(project, request.identity, 'files.delete', path)
+  }))
+  router.delete('/projects/:id/folders', mutate('files.delete', (project, request) => {
+    const path = filePath(request.query.path)
+    const revision = request.query.revision
+    if (typeof revision !== 'string' || !/^\d+$/.test(revision)) fail(400, 'A project revision is required.')
+    if (Number(revision) !== project.revision) fail(409, 'The project changed. Review the folder and try again.')
+    const prefix = path + '/'
+    const files = project.files.filter(file => file.path.startsWith(prefix))
+    if (!files.length) fail(404, 'Folder not found.')
+
+    project.nextVersionByPath ||= {}
+    for (const file of files) {
+      project.nextVersionByPath[file.path.toLowerCase()] = file.versions[0].number + 1
+    }
+    project.files = project.files.filter(file => !file.path.startsWith(prefix))
+    project.activity = project.activity.filter(entry => !entry.path.startsWith(prefix))
+    project.drafts = project.drafts.filter(draft => !draft.path.startsWith(prefix))
+    recordAudit(project, request.identity, 'folders.delete', path, { files: files.length })
+    return { removedFiles: files.length }
   }))
 
   router.post('/projects/:id/invites', mutate('Owner', (project, request) => {
@@ -108,11 +198,15 @@ export function projectRoutes(store, authenticate) {
     project.invites = project.invites.filter(invite => !invite.accepted && invite.expiresAt > Date.now() && invite.email !== email)
     if (project.invites.length >= 50) fail(409, 'Revoke an existing invitation first.')
     const token = randomBytes(32).toString('hex')
-    project.invites.push({ id: randomUUID(), hash: hashInvite(token), email, role, expiresAt: Date.now() + 7 * 86_400_000 })
+    const permissions = role === 'Editor' ? editorPermissions(request.body?.permissions) : null
+    const invite = { id: randomUUID(), hash: hashInvite(token), email, role, permissions, expiresAt: Date.now() + 7 * 86_400_000 }
+    project.invites.push(invite)
+    recordAudit(project, request.identity, 'invites.create', invite.id, { role, permissions })
     return { token }
   }))
   router.delete('/projects/:id/invites/:invite', mutate('Owner', (project, request) => {
     project.invites = project.invites.filter(entry => entry.id !== request.params.invite)
+    recordAudit(project, request.identity, 'invites.revoke', request.params.invite.slice(0, 240))
   }))
   router.post('/projects/:id/join', async (request, response) => {
     const identity = request.identity
@@ -124,7 +218,10 @@ export function projectRoutes(store, authenticate) {
         entry.email === identity.email && entry.expiresAt > Date.now())
       if (!invite) fail(404, 'This invitation is invalid, expired, or for a different email.')
       if (project.members.length >= 50) fail(409, 'This project has reached its member limit.')
-      if (!project.members.some(member => member.id === identity.id)) project.members.push({ ...identity, role: invite.role })
+      if (!project.members.some(member => member.id === identity.id)) {
+        project.members.push({ ...identity, role: invite.role, permissions: invite.permissions ?? null })
+        recordAudit(project, identity, 'invites.accept', invite.id, { role: invite.role, permissions: invite.permissions })
+      }
       invite.accepted = true
       checkProjectSize(project)
     })
@@ -139,7 +236,17 @@ export function projectRoutes(store, authenticate) {
       fail(409, 'Assign another owner first.')
     }
     if (member.id === request.identity.id) fail(400, 'Ask another owner to update your role.')
+    const previous = { role: member.role, permissions: member.permissions ?? null }
+    member.permissions = role === 'Editor'
+      ? (request.body.permissions === undefined && member.role === 'Editor' ? member.permissions : editorPermissions(request.body.permissions))
+      : null
     member.role = role
+    if (!can(member, 'files.draft')) {
+      for (const draft of project.drafts) if (draft.authorId === member.id) draft.submissionId = null
+    }
+    recordAudit(project, request.identity, 'members.access', member.id, {
+      previous, next: { role, permissions: member.permissions ?? null },
+    })
   }))
   router.delete('/projects/:id/members/:member', mutate('Owner', (project, request) => {
     const member = project.members.find(entry => entry.id === request.params.member)
@@ -148,6 +255,7 @@ export function projectRoutes(store, authenticate) {
     project.members = project.members.filter(entry => entry.id !== member.id)
     project.drafts = project.drafts.filter(entry => entry.authorId !== member.id)
     for (const task of project.tasks) if (task.assigneeId === member.id) Object.assign(task, { assigneeId: '', assignee: '' })
+    recordAudit(project, request.identity, 'members.remove', member.id, { role: member.role, permissions: member.permissions ?? null })
   }))
   return router
 }

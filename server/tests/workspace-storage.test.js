@@ -13,9 +13,10 @@ test('relational rows reconstruct ordered versions and project membership', asyn
       if (sql.includes('FROM project_members')) return [[{ id: 'alice', name: 'Alice', role: 'Owner' }]]
       if (sql.includes('FROM files')) return [[{ path: 'src/app.js' }]]
       if (sql.includes('FROM file_versions')) return [[
-        { path: 'src/app.js', number: 3, content: 'new' },
+        { path: 'src/app.js', number: 3, content: 'new', author: 'Alice', date: 'now', photoURL: 'https://lh3.googleusercontent.com/photo' },
         { path: 'src/app.js', number: 2, content: 'old' },
       ]]
+      if (sql.includes('FROM project_activity')) return [[{ path: 'src/app.js', action: 'published v3', author: 'Alice', date: 'now' }]]
       if (sql.includes('FROM file_path_counters')) return [[{ path: 'src/removed.js', next_version: 6 }]]
       return [[]]
     },
@@ -24,8 +25,9 @@ test('relational rows reconstruct ordered versions and project membership', asyn
   assert.equal(result.members[0].role, 'Owner')
   assert.equal(result.nextVersionByPath['src/removed.js'], 6)
   assert.deepEqual(result.files, [{ path: 'src/app.js', name: 'app.js', versions: [
-    { number: 3, content: 'new' }, { number: 2, content: 'old' },
+    { number: 3, content: 'new', author: 'Alice', date: 'now', photoURL: 'https://lh3.googleusercontent.com/photo' }, { number: 2, content: 'old' },
   ] }])
+  assert.equal(result.activity[0].photoURL, 'https://lh3.googleusercontent.com/photo')
 })
 
 test('writes unlink a task before deleting it and skip unchanged file rows', async () => {

@@ -16,7 +16,6 @@ export function createApp({ store = mysqlStore, verifyToken = verifyFirebaseToke
   const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0)
   if (Number.isSafeInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', proxyHops)
   app.disable('x-powered-by')
-  app.use(express.json({ limit: '2mb' }))
   app.use('/api', (request, response, next) => {
     response.set('Cache-Control', 'no-store')
     next()
@@ -27,9 +26,10 @@ export function createApp({ store = mysqlStore, verifyToken = verifyFirebaseToke
     request.identity = await verifyToken(match[1])
     next()
   }
+  app.use('/api', projectRoutes(store, authenticate))
+  app.use(express.json({ limit: '2mb' }))
   app.use('/api', healthRoutes)
   app.use('/api', accountRoutes(store, authenticate))
-  app.use('/api', projectRoutes(store, authenticate))
   app.use('/api', assistantRoutes(store, authenticate, ask))
   app.use('/api', notFound)
   app.use(express.static(clientBuild))

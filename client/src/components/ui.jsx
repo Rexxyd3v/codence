@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { createContext, useContext, useState } from 'react'
 import { initials } from '../data/storage.js'
 
 export function Icon({ name, className = '' }) {
@@ -8,23 +8,32 @@ export function Icon({ name, className = '' }) {
 export function Brand() {
   return <span className="brand">
     <span>
-      <img className="brand-dark" src="/assets/logo.svg" alt="" />
-      <img className="brand-light" src="/assets/logo-light.svg" alt="" />
+      <img src="/assets/logo.svg" alt="" />
     </span>
     codence
   </span>
 }
 
-export function ThemeSwitch({ theme, setTheme }) {
-  return <div className="theme-switch" role="group" aria-label="Color theme">
-    <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
-    <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button>
-  </div>
+export const OperationBusy = createContext(false)
+
+export function Spinner() {
+  return <span className="spinner" aria-hidden="true" />
 }
 
-export function Button({ children, icon, kind = 'secondary', type = 'button', ...props }) {
-  return <button type={type} className={`button button-${kind}`} {...props}>
-    {icon && <Icon name={icon} />}{children}
+export function Button({ children, icon, kind = 'secondary', type = 'button', busy = false, disabled, onClick, ...props }) {
+  const operationBusy = useContext(OperationBusy)
+  const [working, setWorking] = useState(false)
+  const loading = busy || working || (type === 'submit' && operationBusy)
+  async function click(event) {
+    const result = onClick(event)
+    if (result?.then) {
+      setWorking(true)
+      try { await result } finally { setWorking(false) }
+    }
+  }
+  return <button type={type} className={`button button-${kind}`} {...props}
+    disabled={disabled || loading || operationBusy} aria-busy={loading || undefined} onClick={onClick ? click : undefined}>
+    {loading ? <Spinner /> : icon && <Icon name={icon} />}{children}
   </button>
 }
 

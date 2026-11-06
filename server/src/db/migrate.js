@@ -16,6 +16,15 @@ try {
         const [columns] = await lock.query("SHOW COLUMNS FROM projects LIKE 'next_task_number'")
         if (columns.length) continue
       }
+      const columnChange = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/.exec(statement)
+      if (columnChange) {
+        const [, table, column] = columnChange
+        const [columns] = await lock.execute(
+          'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+          [table, column],
+        )
+        if (columns.length) continue
+      }
       await lock.query(statement)
     }
     console.log('Applied ' + name)

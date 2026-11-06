@@ -4,6 +4,18 @@ import { fail } from '../services/validation.js'
 
 let auth
 
+export function googlePhotoURL(value) {
+  if (typeof value !== 'string' || value.length > 2048) return null
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com'))) return url.href
+  } catch {
+    return null
+  }
+  return null
+}
+
 export function firebaseAdmin() {
   if (auth) return auth
   const projectId = process.env.FIREBASE_PROJECT_ID
@@ -31,6 +43,7 @@ export async function verifyFirebaseToken(token) {
     id: decoded.uid,
     email: decoded.email.toLowerCase(),
     name: (decoded.name?.trim() || decoded.email.split('@')[0]).slice(0, 100),
+    photoURL: googlePhotoURL(decoded.picture),
     emailVerified: Boolean(decoded.email_verified),
   }
 }

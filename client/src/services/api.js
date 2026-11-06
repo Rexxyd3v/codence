@@ -4,8 +4,9 @@ export async function request(path, { method = 'GET', body, account } = {}) {
   if (account) headers.Authorization = 'Bearer ' + await account.getIdToken()
   let response
   try {
-    response = await fetch('/api' + path, { method, headers, body: JSON.stringify(body) })
-  } catch {
+    response = await fetch('/api' + path, { method, headers, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000) })
+  } catch (error) {
+    if (error.name === 'TimeoutError') throw new Error('The request took too long. Refresh to check whether it finished.')
     throw new Error('Could not connect to the Codence server.')
   }
   if (response.status === 204) return null

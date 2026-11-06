@@ -8,6 +8,8 @@ Live mode uses the Express API, Firebase Authentication, and MySQL. Demo mode is
 - [x] Add separate dependency manifests and lockfiles.
 - [x] Proxy `/api` from Vite and serve the production client from Express.
 - [x] Keep the monochrome sign-in layout and animated code background.
+- [x] Use Dark mode only and show loading indicators while requests are pending.
+- [x] Keep project sections accessible before the first file upload and show an empty-state notice.
 - [x] Put email or username, password, and Continue with Google on the same sign-in page.
 - [x] Document root commands and configuration templates.
 
@@ -22,6 +24,7 @@ Live mode uses the Express API, Firebase Authentication, and MySQL. Demo mode is
 - [x] Separate demo data from live workspaces.
 - [x] Configure Aiven MySQL and verify the TLS connection.
 - [x] Apply the migrations to Aiven `defaultdb` and verify all 11 Codence tables.
+- [x] Apply the permissions and audit migration to Aiven and verify permission and draft storage.
 - [x] Configure the Firebase web app and Admin credentials, and verify that `localhost` is authorized.
 - [ ] Verify email signup, reset email, Google login, and username login with real accounts.
 
@@ -29,6 +32,7 @@ Live mode uses the Express API, Firebase Authentication, and MySQL. Demo mode is
 
 - [x] Implement private project listing, create, edit, and delete.
 - [x] Enforce Owner, Editor, and Viewer permissions on the server.
+- [x] Let Owners grant individual permissions per Editor during invitations or in Members. See the [permission plan](permissions-plan.md).
 - [x] Create, accept, and revoke expiring invitation links bound to a verified email.
 - [x] Add owner controls for changing roles and removing members.
 - [x] Implement persistent task CRUD, member assignment by ID, and file version links.
@@ -42,6 +46,7 @@ Live mode uses the Express API, Firebase Authentication, and MySQL. Demo mode is
 - [x] Store personal drafts, compare base/current/proposed code, and restore prior versions as a new version.
 - [x] Recheck the base version inside a MySQL row lock before publishing.
 - [x] Preserve a stale update as a draft and require review before publishing a resolution.
+- [x] Let Editors submit private drafts for review and authorized publishers publish the submitted revision.
 - [ ] Verify simultaneous publish against the configured MySQL database from two browsers.
 
 The backend reads and writes separate project, membership, task, file, version, and draft tables. The size cap still applies to the assembled project data. Verify the legacy backfill on your MySQL instance before switching a live deployment.
@@ -64,7 +69,7 @@ The backend reads and writes separate project, membership, task, file, version, 
 | Local API tests | Passed with stubbed identity, storage, and AI for the workspace test |
 | Browser sign-in layout | Passed at desktop and mobile sizes |
 | Demo username and Google flow | Passed |
-| Aiven MySQL | Migration applied and 11 tables verified over TLS |
+| Aiven MySQL | Workspace and permission migrations applied over TLS. Permission, submission, and audit writes verified in a rolled-back transaction. |
 | Firebase | Admin access, web API key, and localhost verified. Interactive sign-in checks pending. |
 | Live AI | Configuration and live verification pending |
 | Hosted deployment, backup/restore, and student pilot | Pending |

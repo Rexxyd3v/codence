@@ -1,5 +1,5 @@
 import React from 'react'
-import { Avatar, Brand, Icon, ThemeSwitch } from './ui.jsx'
+import { Avatar, Brand, Button, Icon } from './ui.jsx'
 import { initials } from '../data/storage.js'
 
 const workspaceLinks = [
@@ -34,7 +34,7 @@ function activePage(page) {
   return page
 }
 
-export default function Workspace({ page, project, user, theme, setTheme, signOut, children, demo }) {
+export default function Workspace({ page, project, user, signOut, children, demo }) {
   const active = activePage(page)
 
   function navLink(link, mobile = false) {
@@ -62,10 +62,10 @@ export default function Workspace({ page, project, user, theme, setTheme, signOu
         <p className="eyebrow settings-label">Settings</p>
         {settingLinks.map(link => navLink(link))}
       </nav>
-      <button className="sidebar-profile" onClick={signOut} title="Sign out">
+      <Button className="sidebar-profile" onClick={signOut} title="Sign out">
         <Avatar name={user.name} photoURL={user.photoURL} />
         <span><strong>{user.name}</strong><small>Student workspace</small></span>
-      </button>
+      </Button>
     </aside>
     <div className="workspace-body">
       <header className="topbar">
@@ -77,7 +77,6 @@ export default function Workspace({ page, project, user, theme, setTheme, signOu
         <a className="mobile-brand" href="#overview" aria-label="Codence overview"><Brand /></a>
         <div className="topbar-actions">
           <span className="private-label"><Icon name="lock" />Private workspace</span>
-          <ThemeSwitch theme={theme} setTheme={setTheme} />
           <details className="profile-menu">
             <summary aria-label="Account menu"><Avatar name={user.name} photoURL={user.photoURL} /></summary>
             <div className="profile-links">
@@ -86,7 +85,7 @@ export default function Workspace({ page, project, user, theme, setTheme, signOu
               {!demo && <a href="#account">Profile</a>}
               <a href="#ask-ai">Ask AI</a>
               <a href="#ai-settings">AI settings</a>
-              <button onClick={signOut}>Sign out</button>
+              <Button kind="compact" onClick={signOut}>Sign out</Button>
             </div>
           </details>
         </div>

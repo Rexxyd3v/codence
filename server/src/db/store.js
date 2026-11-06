@@ -1,11 +1,11 @@
 import { database } from './connection.js'
 import { fail } from '../services/validation.js'
-import { deleteProjectRows, inTransaction, loadProject, projectColumns, saveProjectRows } from './workspace.js'
+import { deleteProjectRows, inTransaction, loadProject, projectColumns, saveAuditEvents, saveProjectRows } from './workspace.js'
 
 export const store = {
   async user(id) {
     const [rows] = await database().execute(`
-      SELECT u.id, u.email, u.name, u.username, COALESCE(a.provider, 'gemini') AS provider
+      SELECT u.id, u.email, u.name, u.username, u.photo_url AS photoURL, COALESCE(a.provider, 'gemini') AS provider
       FROM users u LEFT JOIN ai_settings a ON a.user_id = u.id WHERE u.id = ?
     `, [id])
     return rows[0]
@@ -21,8 +21,8 @@ export const store = {
   },
   async syncUser(identity) {
     await database().execute(
-      'INSERT INTO users (id, email, name) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE email = ?',
-      [identity.id, identity.email, identity.name, identity.email],
+      'INSERT INTO users (id, email, name, photo_url) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE email = ?, photo_url = COALESCE(?, photo_url)',
+      [identity.id, identity.email, identity.name, identity.photoURL || null, identity.email, identity.photoURL || null],
     )
     return this.user(identity.id)
   },
@@ -67,6 +67,7 @@ export const store = {
       const project = await loadProject(connection, rows[0])
       const previous = structuredClone(project)
       const result = operation(project)
+      await saveAuditEvents(connection, project)
       if (result?.deleteProject) await deleteProjectRows(connection, id)
       else {
         project.revision = (project.revision || 0) + 1

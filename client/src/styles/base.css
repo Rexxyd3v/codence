@@ -15,28 +15,12 @@
   --line: #38383d;
   --primary: #f2f2f3;
   --on-primary: #181819;
-  --added-bg: #173123;
-  --added-ink: #9be3ab;
-  --removed-bg: #391d25;
-  --removed-ink: #ffadb5;
+  --added-bg: #123e27;
+  --added-ink: #29ef79;
+  --removed-bg: #541720;
+  --removed-ink: #ff6674;
+  --error-ink: #ffadb5;
   --mono: "IBM Plex Mono", monospace;
-}
-:root[data-theme="light"] {
-  color-scheme: light;
-  --page: #f3f3f3;
-  --side: #fff;
-  --surface: #fff;
-  --field: #fafafa;
-  --soft: #eaeaea;
-  --ink: #171718;
-  --muted: #505055;
-  --line: #d9d9dc;
-  --primary: #1c1c1e;
-  --on-primary: #fff;
-  --added-bg: #e1f4e5;
-  --added-ink: #185632;
-  --removed-bg: #f8e3e7;
-  --removed-ink: #861e33;
 }
 body { @apply min-w-0 antialiased; background: var(--page); color: var(--ink); font: 15px/1.4 "DM Sans Variable", Arial, sans-serif; }
 button, summary { @apply cursor-pointer; }
@@ -52,16 +36,9 @@ small { display: block; font-size: 12px; }
 .eyebrow { font: 400 11px/1.45 var(--mono); color: var(--muted); text-transform: uppercase; }
 .file-path { font: 400 12px/1.5 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .icon { @apply inline-block shrink-0 align-middle; max-width: none; }
-[data-theme="light"] .icon:not([src$="/google.svg"]) { filter: brightness(.28); }
-[data-theme="light"] .button-primary .icon { filter: brightness(0) invert(1); }
 .button-primary .icon { filter: brightness(.1); }
 .brand { @apply inline-flex items-center gap-3 whitespace-nowrap; font-size: 26px; font-weight: 800; letter-spacing: .035em; }
 .brand img { @apply block; max-width: none; }
-.brand .brand-light, [data-theme="light"] .brand .brand-dark { @apply hidden; }
-[data-theme="light"] .brand .brand-light { @apply block; }
-.theme-switch { @apply inline-flex shrink-0 gap-0.5 rounded-lg border p-0.5; border-color: var(--line); background: var(--surface); }
-.theme-switch button { @apply min-h-7 rounded-md px-2.5; font-size: 12px; color: var(--muted); }
-.theme-switch button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); font-weight: 700; }
 .avatar { @apply inline-flex size-[34px] shrink-0 items-center justify-center overflow-hidden rounded-full; background: var(--soft); font-size: 12px; font-weight: 700; }
 .avatar img { @apply size-full object-cover; }
 .badge { @apply inline-flex w-fit items-center whitespace-nowrap rounded-md px-2 py-1; background: var(--soft); font-size: 11px; font-weight: 700; }
@@ -70,7 +47,9 @@ small { display: block; font-size: 12px; }
 .actions { @apply flex flex-wrap items-center gap-2; }
 .button { @apply inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[9px] border px-3.5 text-center; background: var(--surface); border-color: var(--line); font-size: 13px; font-weight: 700; }
 .button:hover:not(:disabled) { filter: brightness(1.14); }
-[data-theme="light"] .button:hover:not(:disabled) { filter: brightness(.93); }
+.spinner { @apply inline-block size-4 shrink-0 rounded-full border-2 border-current; border-right-color: transparent; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .button-primary { background: var(--primary); border-color: transparent; color: var(--on-primary); }
 .button-compact { @apply min-h-[35px]; }
 .button-soft { @apply min-h-[37px]; background: var(--soft); border-color: transparent; }
@@ -85,9 +64,9 @@ input:not([type="file"]), select { @apply min-h-11; }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 textarea { @apply resize-y; }
 .form-actions { @apply justify-end; }
-.form-error { color: var(--removed-ink); font-size: 13px; }
+.form-error { color: var(--error-ink); font-size: 13px; }
 .text-button { @apply rounded-md px-1 py-1; color: var(--muted); font-size: 13px; }
 .text-button:hover { color: var(--ink); text-decoration: underline; }
 .notice { @apply flex items-start gap-3 rounded-[9px] px-4 py-3.5; background: var(--soft); }
 .notice small { @apply mt-0.5; }
-.global-notice { @apply mb-5; }
+.global-notice { @apply mb-5 flex-wrap items-center; }

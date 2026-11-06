@@ -50,9 +50,11 @@ For a credential-free preview, set `VITE_DEMO_MODE=true` in `client/.env` and re
 - MySQL stores accounts in `users`, project metadata in `projects`, and feature records in `project_members`, `project_invites`, `tasks`, `files`, `file_versions`, `change_drafts`, `project_activity`, `file_path_counters`, and `ai_settings`. Foreign keys connect project records. The backend locks the project row during a mutation and applies changed child rows in the same transaction.
 - Run `npm run db:migrate` before starting the updated server. For an existing two-table database, stop the old server and back up the database first. The migration copies each legacy project's JSON into relational rows and clears that project's legacy data column in the same transaction. A failed project copy rolls back and can be retried.
 - The SQL definitions are in [001_workspace.sql](server/src/db/migrations/001_workspace.sql) and [002_workspace_tables.sql](server/src/db/migrations/002_workspace_tables.sql). Use the migration command for upgrades so it also moves existing records.
-- Owners manage project access. Editors can publish files and work on tasks. Viewers can read shared project content and ask for explanations. Drafts are visible only to their author. Invitation links expire after seven days, are single use, and require the invited account's verified email.
-- Limits include 200 KB per text file, 500 KB per folder upload, and 4 MB of stored data per project including history and drafts. Removing a file removes its history and drafts. Restoring a version creates a new version.
-- AI requests send the selected file and prompt to the chosen provider. Replies that propose code changes produce drafts. Models, usage limits, and provider billing are controlled through the configured accounts.
+- Owners manage project access. Use **Members → Edit access** or the invite form to set an Editor's task, file, and AI permissions. Existing Editors keep their previous access until an Owner updates it. Viewers can read published project content. Personal drafts are private until submitted to members with publish access. Invitation links expire after seven days, are single use, and require the invited account's verified email. See the [permission plan](permissions-plan.md).
+- The permissions migration adds `project_audit`, which records access changes, invitations, submissions, publishing, restores, and deletions.
+- Members with file deletion access can delete a folder from **Files**. Confirming removes the files, subfolders, version history, and drafts under that path. If the project changes before the request is saved, review the refreshed folder before trying again.
+- Live projects accept text files up to 1 MB each and folder uploads up to 250 files or 10 MB per batch. Each project can store 500 published files and 25 MB total, including version history and drafts. Folder selection skips generated folders such as `node_modules`, `.git`, and `dist`, plus local `.env` files. Demo uploads retain lower limits because they use browser storage. Removing a file removes its history and drafts. Restoring a version creates a new version.
+- **Ask AI** starts in **Whole project** mode. It sends an inventory of eligible published files and up to 160 KB of source content to the chosen provider for read-only analysis. Larger projects use excerpts and show coverage with each answer. **Single file** mode sends the selected file and can produce a reviewable draft. Codence excludes recognized private credential files from AI requests.
 
 ## Development
 
@@ -124,7 +126,7 @@ npm run setup
 npm run db:migrate
 ```
 
-For an upgrade from the original two-table schema, back up the database and stop the old application before running the migration. The command creates the relational tables and migrates existing project records. In MySQL Workbench, select the Aiven database and run `SHOW TABLES;` to confirm the 11 Codence tables, including `tasks`, `files`, and `file_versions`. Repeat the migration step for future schema changes before deploying the updated code.
+For an upgrade from the original two-table schema, back up the database and stop the old application before running the migration. The command creates the relational tables and migrates existing project records. In MySQL Workbench, select the Aiven database and run `SHOW TABLES;` to confirm the Codence tables, including `tasks`, `files`, `file_versions`, and `project_audit`. Repeat the migration step for future schema changes before deploying the updated code.
 
 ### 3. Create the Render Web Service
 

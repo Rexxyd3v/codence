@@ -1,7 +1,18 @@
 import React, { useRef, useState } from 'react'
-import { diffLines } from 'diff'
-import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
+import { compareCode } from '../data/codeDiff.js'
+import { Avatar, Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
 import { CodeBlock, CodeEditor } from '../components/Code.jsx'
+import { demoMode } from '../services/firebase.js'
+import { uploadLimits } from '../data/uploadLimits.js'
+
+const generatedFolders = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next'])
+
+function skipFolderFile(file) {
+  const path = (file.webkitRelativePath || file.name).toLowerCase().split('/')
+  const name = path.pop()
+  return path.some(part => generatedFolders.has(part)) ||
+    (name === '.env' || (name.startsWith('.env.') && name !== '.env.example'))
+}
 
 export function TaskSelect({ tasks, value, onChange }) {
   return <label>Link a task<select value={value || ''} onChange={event => onChange(event.target.value)}>
@@ -10,23 +21,25 @@ export function TaskSelect({ tasks, value, onChange }) {
   </select></label>
 }
 
-function FilePicker({ file, batch, onPick, onPickFolder }) {
+function FilePicker({ file, batch, onPick, onPickFolder, reading }) {
   const input = useRef(null)
   const directory = useRef(null)
   return <div className={onPickFolder ? 'drop-zone drop-zone-folder' : 'drop-zone'} onDragOver={event => event.preventDefault()} onDrop={event => {
     event.preventDefault()
+    if (reading) return
     const files = event.dataTransfer.files
     if (onPickFolder && files.length > 1) onPickFolder(files)
     else onPick(files[0])
   }}>
     <Icon name="upload-large" />
-    <strong>{batch ? `${batch.length} files selected` : file ? file.name : onPickFolder ? 'Drop files here or browse' : 'Drop a file here or browse'}</strong>
+    {reading ? <strong className="actions justify-center" role="status"><Spinner />Reading files…</strong>
+      : <strong>{batch ? `${batch.length} files selected` : file ? file.name : onPickFolder ? 'Drop files here or browse' : 'Drop a file here or browse'}</strong>}
     <p>{onPickFolder ? 'Choose the source files you want to share.' : 'Choose the file you edited on your computer.'}</p>
     <input ref={input} type="file" hidden onChange={event => onPick(event.target.files[0])} />
     {onPickFolder && <input ref={directory} type="file" webkitdirectory="" multiple hidden onChange={event => onPickFolder(event.target.files)} />}
     <div className="actions justify-center">
-      <Button icon={onPickFolder ? 'file-button' : 'folder-button'} kind={onPickFolder ? 'primary' : 'compact'} onClick={() => input.current.click()}>{file ? 'Choose another file' : 'Choose file'}</Button>
-      {onPickFolder && <Button icon="folder-button" onClick={() => directory.current.click()}>Choose folder</Button>}
+      <Button disabled={reading} icon={onPickFolder ? 'file-button' : 'folder-button'} kind={onPickFolder ? 'primary' : 'compact'} onClick={() => input.current.click()}>{file ? 'Choose another file' : 'Choose file'}</Button>
+      {onPickFolder && <Button disabled={reading} icon="folder-button" onClick={() => directory.current.click()}>Choose folder</Button>}
     </div>
   </div>
 }
@@ -46,31 +59,51 @@ export function Upload({ project, file, preferredMode, initialUpload, go, review
   const [folder, setFolder] = useState('')
   const [taskId, setTaskId] = useState(initialUpload?.taskId || '')
   const [error, setError] = useState('')
+  const [reading, setReading] = useState(false)
+  const [skipped, setSkipped] = useState(0)
+  const fileBytes = demoMode ? 200_000 : uploadLimits.fileBytes
+  const batchBytes = demoMode ? 500_000 : uploadLimits.batchBytes
+  const maxFiles = demoMode ? 50 : uploadLimits.batchFiles
+  const fileLimit = demoMode ? '200 KB' : '1 MB'
+  const batchLimit = demoMode ? '500 KB' : '10 MB'
   const target = project.files.find(entry => entry.path === path)
   const folders = [...new Set(project.files.map(entry => entry.path.split('/').slice(0, -1).join('/')))].filter(Boolean)
 
   async function pick(selected) {
     if (!selected) return
-    if (selected.size > 200000) {
-      setError('Choose a text file up to 200 KB.')
+    setSkipped(0)
+    if (selected.size > fileBytes) {
+      setError(`Choose a text file up to ${fileLimit}.`)
       return
     }
+    setReading(true)
     try {
       setPicked(await readFile(selected))
       setBatch(null)
       setError('')
     } catch (error) {
       setError(error.message || 'This file could not be opened.')
+    } finally {
+      setReading(false)
     }
   }
 
   async function pickFolder(selection) {
-    const files = Array.from(selection)
-    if (!files.length) return
-    if (files.length > 50 || files.some(file => file.size > 200000) || files.reduce((total, file) => total + file.size, 0) > 500000) {
-      setError('Choose up to 50 text files totaling 500 KB, with each file under 200 KB.')
+    const selected = Array.from(selection)
+    if (!selected.length) return
+    const files = selected.filter(file => !skipFolderFile(file))
+    setSkipped(selected.length - files.length)
+    setBatch(null)
+    setPicked(null)
+    if (!files.length) {
+      setError('No source files found. Choose a folder with text files.')
       return
     }
+    if (files.length > maxFiles || files.some(file => file.size > fileBytes) || files.reduce((total, file) => total + file.size, 0) > batchBytes) {
+      setError(`Choose up to ${maxFiles} text files totaling ${batchLimit}, with each file up to ${fileLimit}.`)
+      return
+    }
+    setReading(true)
     try {
       const entries = await Promise.all(files.map(async file => ({
         ...await readFile(file),
@@ -81,11 +114,14 @@ export function Upload({ project, file, preferredMode, initialUpload, go, review
       setError('')
     } catch (error) {
       setError(error.message || 'The selected files could not be opened.')
+    } finally {
+      setReading(false)
     }
   }
 
   function submit(event) {
     event.preventDefault()
+    if (reading) return
     if (batch && mode === 'new') {
       const entries = batch.map(file => ({ ...file, path: [folder, file.relativePath].filter(Boolean).join('/'), taskId }))
       const paths = new Set(project.files.map(file => file.path))
@@ -123,7 +159,9 @@ export function Upload({ project, file, preferredMode, initialUpload, go, review
         {mode === 'new' && <label>Destination folder<select value={folder} onChange={event => setFolder(event.target.value)}>
           <option value="">Project root</option>{folders.map(name => <option key={name}>{name}</option>)}
         </select><small>Folder paths are kept when you upload a folder.</small></label>}
-        <FilePicker file={picked} batch={mode === 'new' && batch} onPick={pick} onPickFolder={mode === 'new' ? pickFolder : null} />
+        <FilePicker file={picked} batch={mode === 'new' && batch} onPick={pick} onPickFolder={mode === 'new' ? pickFolder : null} reading={reading} />
+        <p className="muted">Up to {fileLimit} per text file. Folder uploads allow {maxFiles} files totaling {batchLimit}.</p>
+        {mode === 'new' && skipped > 0 && <p className="muted" role="status">Skipped {skipped} files from generated folders or local environment settings.</p>}
         {mode === 'version' && <>
           <label>Project file<select value={path} onChange={event => {
             setPath(event.target.value)
@@ -137,7 +175,7 @@ export function Upload({ project, file, preferredMode, initialUpload, go, review
         {batch && mode === 'new' && <ul className="folder-selection">{batch.map(entry => <li key={entry.relativePath}>{entry.relativePath}</li>)}</ul>}
         {(mode === 'version' || picked || batch) && <TaskSelect tasks={project.tasks} value={taskId} onChange={setTaskId} />}
         {error && <p className="form-error" role="alert">{error}</p>}
-        {(mode === 'version' || picked || batch) && <div className="actions form-actions"><Button onClick={() => go('files')}>Cancel</Button><Button icon="arrow" kind="primary" type="submit">{mode === 'new' && batch ? 'Add selected files' : 'Review upload'}</Button></div>}
+        {(mode === 'version' || picked || batch) && <div className="actions form-actions"><Button onClick={() => go('files')}>Cancel</Button><Button disabled={reading} icon="arrow" kind="primary" type="submit">{mode === 'new' && batch ? (project.canPublish ? 'Add selected files' : 'Save files as drafts') : 'Review upload'}</Button></div>}
       </form>
       {mode === 'version' && <section className="panel padded upload-aside">
         <h2>Selected file</h2>
@@ -188,17 +226,17 @@ export function RenameUpload({ draft, project, go, reviewUpload }) {
   </>
 }
 
-export function ReviewUpload({ draft, draftSaved, file, project, go, publish, saveDraft, updateDraft, demo, discardDraft }) {
+export function ReviewUpload({ draft, draftSaved, file, project, go, publish, saveDraft, updateDraft, demo, discardDraft, submitDraft, publishSubmitted, readOnly }) {
   const latest = file?.versions[0]
   const conflict = (latest?.number ?? null) !== draft.base
   const starting = file?.versions.find(version => version.number === draft.base)
-  const changes = diffLines(latest?.content || '', draft.content)
+  const changes = compareCode(latest?.content || '', draft.content)
   const [resolved, setResolved] = useState(draft.content)
   const [message, setMessage] = useState('')
   const next = (latest?.number || 0) + 1
 
   return <>
-    <Heading label={conflict ? 'Saved draft' : 'Add project files'} title={conflict ? 'Review a newer version' : 'Review upload'} description={conflict ? 'Resolve overlapping changes before publishing your update.' : 'Check the uploaded content and link it to your work.'}>
+    <Heading label={draft.submissionId ? 'Submitted draft' : 'Add project files'} title={conflict ? 'Review a newer version' : draft.submissionId ? 'Review submitted change' : 'Review upload'} description={readOnly ? 'Review the exact version submitted by the author.' : conflict ? 'Resolve overlapping changes before sending your update.' : 'Check the uploaded content and link it to your work.'}>
       <Button icon="back" onClick={() => go('files')}>Back to files</Button>
     </Heading>
     {conflict && <div className="notice conflict-notice"><Icon name="warning" /><div><strong>{draftSaved ? 'Your draft is safe' : 'The team version changed'}</strong><small>{draft.base ? `You started from v${draft.base}.` : 'A file now exists at this path.'} {latest ? `Review the team’s v${latest.number} before publishing.` : 'The team file was removed. Publishing will create it again.'}</small></div></div>}
@@ -210,18 +248,27 @@ export function ReviewUpload({ draft, draftSaved, file, project, go, publish, sa
       {latest && <section className="panel diff-panel"><header><strong>{conflict ? 'Team version' : 'Before'} · v{latest.number}</strong><small>Published by {latest.author}</small></header><CodeBlock content={latest.content} path={draft.path} changes={changes} side="before" label="Team version" /></section>}
       <section className="panel diff-panel"><header><strong>{conflict ? 'Your draft' : draft.path.split('/').at(-1)}</strong><small>Uploaded file</small></header><CodeBlock content={draft.content} path={draft.path} changes={changes} side="after" label="Uploaded content" /></section>
     </div>
-    {conflict && <section className="panel padded resolution">
+    {conflict && !readOnly && <section className="panel padded resolution">
       <h2>Your resolved version</h2><p className="muted">Review and combine the changes before publishing v{next}.</p>
       <CodeEditor label="Resolved file contents" path={draft.path} value={resolved} onChange={setResolved} rows={7} />
     </section>}
     <div className="review-actions">
-      <TaskSelect tasks={project.tasks} value={draft.taskId} onChange={taskId => updateDraft({ ...draft, taskId })} />
+      {readOnly ? <span className="muted">{project.tasks.find(task => task.id === draft.taskId)?.title || 'No linked task'}</span>
+        : <TaskSelect tasks={project.tasks} value={draft.taskId} onChange={taskId => updateDraft({ ...draft, taskId })} />}
       <div className="actions">
-        {discardDraft && draftSaved && <Button onClick={discardDraft}>Discard draft</Button>}
-        <Button icon="file-button" onClick={async () => {
-          if (await saveDraft({ ...draft, content: resolved })) setMessage(demo ? 'Draft saved on this browser.' : 'Draft saved.')
-        }}>Save draft</Button>
-        <Button icon="check" kind="primary" onClick={() => publish({ ...draft, base: conflict ? (latest?.number ?? null) : draft.base, content: resolved })}>Publish {conflict ? 'resolved version' : `v${next}`}</Button>
+        {!readOnly && project.canDraft && <>
+          {discardDraft && draftSaved && <Button onClick={discardDraft}>Discard draft</Button>}
+          <Button icon="file-button" onClick={async () => {
+            if (await saveDraft({ ...draft, content: resolved })) setMessage(demo ? 'Draft saved on this browser.' : 'Draft saved.')
+          }}>{draft.submissionId ? 'Save and withdraw submission' : 'Save draft'}</Button>
+          {submitDraft && <Button kind={project.canPublish ? 'secondary' : 'primary'} onClick={() => submitDraft({
+            ...draft, base: conflict ? (latest?.number ?? null) : draft.base, content: resolved,
+          })}>Submit for review</Button>}
+        </>}
+        {readOnly && project.canPublish && draft.submissionId && <Button icon="check" kind="primary" onClick={() => publishSubmitted(draft)}>
+          {conflict ? 'Return to author' : 'Publish submitted change'}
+        </Button>}
+        {!readOnly && project.canPublish && <Button icon="check" kind="primary" onClick={() => publish({ ...draft, base: conflict ? (latest?.number ?? null) : draft.base, content: resolved })}>Publish {conflict ? 'resolved version' : `v${next}`}</Button>}
       </div>
     </div>
     {message && <p className="muted" role="status">{message}</p>}
@@ -236,7 +283,7 @@ export function Published({ file, project, go }) {
     <div className="notice conflict-notice"><Icon name="check-large" /><div><strong>{file.name} was saved as v{version.number}</strong><small>{version.author} published this update{task ? ` and linked it to ${task.title}` : ''}.</small></div></div>
     <section className="panel padded published-panel">
       <div className="panel-heading"><h2>{file.name} · v{version.number}</h2><Badge>Latest version</Badge></div>
-      <div className="actions"><Avatar name={version.author} /><div><strong>{version.author}</strong><small>{version.date}</small></div>{task && <Badge>{task.title}</Badge>}</div>
+      <div className="actions"><Avatar name={version.author} photoURL={version.photoURL} /><div><strong>{version.author}</strong><small>{version.date}</small></div>{task && <Badge>{task.title}</Badge>}</div>
       <div className="actions"><Button icon="folder-button" onClick={() => go('files')}>Open files</Button><Button icon="task-button" kind="primary" onClick={() => go('tasks')}>Open task board</Button></div>
     </section>
   </>

@@ -3,12 +3,75 @@ import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
 
 const roles = [
   { name: 'Owner', icon: 'lock-card', description: 'Manage members, roles, files, and tasks.' },
-  { name: 'Editor', icon: 'code-card', description: 'Upload and publish file changes. Work on tasks.' },
+  { name: 'Editor', icon: 'code-card', description: 'The Owner chooses their access to tasks, code, and AI.' },
   { name: 'Viewer', icon: 'file-card', description: 'Open files, check history, and view tasks.' },
 ]
 
+const permissionOptions = [
+  ['tasks.updateAssigned', 'Update assigned task status'],
+  ['tasks.manage', 'Create and edit tasks'],
+  ['tasks.delete', 'Delete tasks'],
+  ['files.draft', 'Draft file changes'],
+  ['files.publish', 'Publish file changes'],
+  ['files.restore', 'Restore older versions'],
+  ['files.delete', 'Delete files'],
+  ['ai.ask', 'Use AI on project code'],
+]
+const defaultAccess = ['tasks.updateAssigned', 'files.draft']
+const presets = [
+  ['Task contributor', ['tasks.updateAssigned']],
+  ['Code contributor', ['files.draft']],
+  ['Maintainer', ['tasks.manage', 'files.draft', 'files.publish']],
+]
+
+function accessSummary(member) {
+  if (member.permissions == null) return 'Existing access'
+  const labels = permissionOptions.filter(([key]) => member.permissions.includes(key)).map(([, label]) => label)
+  if (!labels.length) return 'Read only'
+  return labels.slice(0, 2).join(', ') + (labels.length > 2 ? ' +' + (labels.length - 2) + ' more' : '')
+}
+
+function PermissionFields({ access, setAccess }) {
+  function toggle(permission, checked) {
+    if (checked) setAccess([...access, permission])
+    else setAccess(access.filter(value => value !== permission && !(permission === 'files.publish' && value === 'files.restore')))
+  }
+  return <fieldset className="permission-fields">
+    <legend>Editor permissions</legend>
+    <div className="actions">{presets.map(([name, values]) =>
+      <Button kind="compact" key={name} onClick={() => setAccess(values)}>{name}</Button>)}</div>
+    <div className="permission-options">
+      {permissionOptions.map(([permission, label]) => <label key={permission}>
+        <input type="checkbox" checked={access.includes(permission)}
+          disabled={permission === 'files.restore' && !access.includes('files.publish')}
+          onChange={event => toggle(permission, event.target.checked)} />
+        {label}
+      </label>)}
+    </div>
+  </fieldset>
+}
+
+function EditAccess({ member, save, close }) {
+  const [role, setRole] = useState(member.role)
+  const [access, setAccess] = useState(member.role === 'Editor' ? member.permissions ?? permissionOptions.map(([value]) => value) : defaultAccess)
+  return <form className="panel padded stack-form" onSubmit={async event => {
+    event.preventDefault()
+    if (await save(member.id, role, role === 'Editor' ? access : undefined)) close()
+  }}>
+    <h2>Edit access for {member.name}</h2>
+    {member.role === 'Editor' && member.permissions == null && <p className="muted">Existing access. Saving applies your selected permissions.</p>}
+    <label>Project role<select value={role} onChange={event => setRole(event.target.value)}>
+      {roles.map(entry => <option key={entry.name}>{entry.name}</option>)}
+    </select></label>
+    {role === 'Editor' && <PermissionFields access={access} setAccess={setAccess} />}
+    <div className="actions"><Button onClick={close}>Cancel</Button><Button type="submit" kind="primary">Save access</Button></div>
+  </form>
+}
+
 export function Members({ project, go, user, manage }) {
   const [editing, setEditing] = useState(false)
+  const [memberId, setMemberId] = useState(null)
+  const selected = project.members.find(member => member.id === memberId)
   return <div className="members-page">
     <Heading label={<><span className="desktop-copy">Project access</span><span className="mobile-copy">{project.name}</span></>} title="Members" description={<>
       <span className="desktop-copy">Invite groupmates and choose who can view or edit project files.</span>
@@ -22,19 +85,20 @@ export function Members({ project, go, user, manage }) {
         <table className="members-table">
           <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Access</th></tr></thead>
           <tbody>{project.members.map(member => <tr key={member.email}>
-            <td><span className="actions"><Avatar name={member.name} /><strong>{member.name}</strong></span></td>
+            <td><span className="actions"><Avatar name={member.name} photoURL={member.photoURL} /><strong>{member.name}</strong></span></td>
             <td>{member.email}</td><td>{manage && member.id !== user.id ? <div className="actions">
-              <select aria-label={'Access level for ' + member.name} value={member.role} onChange={event => manage.role(member.id, event.target.value)}>
-                {roles.map(role => <option key={role.name}>{role.name}</option>)}
-              </select>
+              <Badge>{member.role}</Badge>
+              {member.role === 'Editor' && <small>{accessSummary(member)}</small>}
+              <Button kind="compact" onClick={() => setMemberId(member.id)}>Edit access</Button>
               <Button kind="compact" onClick={() => {
-                if (window.confirm('Remove ' + member.name + ' from this project?')) manage.remove(member.id)
+                if (window.confirm('Remove ' + member.name + ' from this project?')) return manage.remove(member.id)
               }}>Remove</Button>
             </div> : <Badge>{member.role}</Badge>}</td>
           </tr>)}</tbody>
         </table>
       </div>
     </section>
+    {manage && selected && <EditAccess key={selected.id} member={selected} save={manage.access} close={() => setMemberId(null)} />}
     {manage && project.invites.some(invite => !invite.accepted) && <section className="panel padded stack-form">
       <h2>Invitations</h2>
       {project.invites.filter(invite => !invite.accepted).map(invite => <div key={invite.id} className="actions">
@@ -47,7 +111,7 @@ export function Members({ project, go, user, manage }) {
       <div className="actions">
         <Button onClick={() => setEditing(!editing)}>Edit project</Button>
         <Button onClick={() => {
-          if (window.confirm('Delete ' + project.name + ' and all its data?')) manage.delete()
+          if (window.confirm('Delete ' + project.name + ' and all its data?')) return manage.delete()
         }}>Delete project</Button>
       </div>
       {editing && <form className="stack-form" onSubmit={async event => {
@@ -68,6 +132,7 @@ export function Members({ project, go, user, manage }) {
 
 export function Invite({ project, go, invite }) {
   const [role, setRole] = useState('Editor')
+  const [access, setAccess] = useState(defaultAccess)
   const [error, setError] = useState('')
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
@@ -84,7 +149,10 @@ export function Invite({ project, go, invite }) {
     setLink('')
     setCopied(false)
     setError('')
-    const url = await invite({ name: email.split('@')[0].replace(/[._-]/g, ' ').trim() || email, email, role })
+    const url = await invite({
+      name: email.split('@')[0].replace(/[._-]/g, ' ').trim() || email, email, role,
+      permissions: role === 'Editor' ? access : undefined,
+    })
     if (url) setLink(url)
     setBusy(false)
   }
@@ -98,8 +166,9 @@ export function Invite({ project, go, invite }) {
       <label>Access level<select value={role} onChange={event => setRole(event.target.value)}><option>Editor</option><option>Viewer</option></select>
         <small>{roles.find(item => item.name === role).description}</small>
       </label>
+      {role === 'Editor' && <PermissionFields access={access} setAccess={setAccess} />}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="actions form-actions"><Button onClick={() => go('members')}>Back</Button><Button kind="primary" icon="invite" type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create invite'}</Button></div>
+      <div className="actions form-actions"><Button onClick={() => go('members')}>Back</Button><Button kind="primary" icon="invite" type="submit" busy={busy}>{busy ? 'Creating…' : 'Create invite'}</Button></div>
       {link && <div className="stack-form">
         <label>Invitation link<input value={link} readOnly onFocus={event => event.target.select()} /></label>
         <small>Share this link with the invited person. It expires after seven days.</small>
@@ -122,7 +191,9 @@ export function Projects({ projects, go, selectProject }) {
       {projects.map(project => <section className="panel padded project-card" key={project.id}>
         <Badge>Private workspace</Badge><h2>{project.name}</h2><p className="muted">{project.description}</p>
         <div className="actions muted">
-          {project.members.slice(0, 3).map(member => <Avatar key={member.email} name={member.name} />)}
+          <span className="avatar-stack" role="img" aria-label={project.members.slice(0, 3).map(member => member.name).join(', ')}>
+            {project.members.slice(0, 3).map(member => <Avatar key={member.id || member.email} name={member.name} photoURL={member.photoURL} />)}
+          </span>
           {project.members.length} {project.members.length === 1 ? 'member' : 'members'} · {project.tasks.filter(task => task.status === 'Done').length} of {project.tasks.length} tasks done
         </div>
         <Button kind="primary" icon="arrow" onClick={() => selectProject(project.id)}>Open project</Button>
@@ -159,7 +230,7 @@ export function ProjectForm({ go, createProject }) {
       <label>Project name<input name="name" placeholder="School Portal" maxLength={80} required /></label>
       <label>Description<input name="description" placeholder="A shared workspace for our school portal project." maxLength={300} /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="actions form-actions"><Button onClick={() => go('projects')}>Cancel</Button><Button kind="primary" icon="plus" type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create project'}</Button></div>
+      <div className="actions form-actions"><Button onClick={() => go('projects')}>Cancel</Button><Button kind="primary" icon="plus" type="submit" busy={busy}>{busy ? 'Creating…' : 'Create project'}</Button></div>
     </form>
   </>
 }

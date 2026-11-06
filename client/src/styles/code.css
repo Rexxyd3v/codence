@@ -1,4 +1,5 @@
-:root {
+:root,
+.code-line:is(.added, .removed) {
   --syntax-comment: #a3adbf;
   --syntax-keyword: #e6a9fa;
   --syntax-function: #9bc9ff;
@@ -7,14 +8,12 @@
   --syntax-tag: #ffb4bc;
 }
 
-:root[data-theme="light"] {
-  --syntax-comment: #4a5668;
-  --syntax-keyword: #70248f;
-  --syntax-function: #174989;
-  --syntax-string: #215d3b;
-  --syntax-number: #834516;
-  --syntax-tag: #982847;
+.code-line:is(.added, .removed) {
+  box-shadow: inset 3px 0 0 currentColor;
 }
+.code-line:is(.added, .removed) code { color: #f2f4f3; }
+.code-line:is(.added, .removed) .line-number { color: #c8cdd0; }
+.code-line:is(.added, .removed) .diff-mark { font-weight: 700; }
 
 .token:is(.comment, .prolog, .doctype) { color: var(--syntax-comment); }
 .token:is(.keyword, .operator, .directive) { color: var(--syntax-keyword); }

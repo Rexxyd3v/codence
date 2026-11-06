@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApp } from '../src/app.js'
 import { fail } from '../src/services/validation.js'
+import { effectivePermissions, permissions } from '../src/services/permissions.js'
 
 test('workspace API enforces roles, preserves conflicts, and reviews AI drafts', async t => {
   const projects = new Map()
@@ -20,14 +21,21 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
       const project = structuredClone(projects.get(id))
       const result = update(project)
       if (result?.deleteProject) projects.delete(id)
-      else projects.set(id, project)
+      else {
+        project.revision++
+        projects.set(id, project)
+      }
       return { project, result }
     },
   }
+  let projectContext
   const app = createApp({
     store,
     verifyToken: async token => identity(token),
-    ask: async (provider, input) => ({ answer: 'Reviewed ' + input.path, content: 'const version = 4;' }),
+    ask: async (provider, input) => {
+      if (input.project) projectContext = input.project
+      return { answer: 'Reviewed ' + (input.project?.name || input.path), content: 'const version = 4;' }
+    },
   })
   const server = await new Promise(resolve => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener))
@@ -51,13 +59,14 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
   assert.deepEqual(await request('stranger', '/projects'), [])
 
   for (const [person, role] of [['viewer', 'Viewer'], ['editor', 'Editor']]) {
-    const { token, project: invited } = await request('owner', path + '/invites', 'POST', { email: person + '@example.com', role })
+    const { token, project: invited } = await request('owner', path + '/invites', 'POST', { email: person + '@example.com', role, permissions })
     assert(!Object.hasOwn(invited.invites[0], 'hash'))
     await request('stranger', path + '/join', 'POST', { token }, 404)
     await request(person, path + '/join', 'POST', { token })
     await request(person, path + '/join', 'POST', { token }, 404)
   }
   await request('viewer', path + '/tasks', 'POST', {}, 403)
+  await request('viewer', '/ai' + path + '/ask', 'POST', { path: 'src/login.js', prompt: 'Review' }, 403)
   await request('editor', path + '/invites', 'POST', {}, 403)
   const { project: withTask } = await request('editor', path + '/tasks', 'POST', {
     title: 'Review login', status: 'For review', assigneeId: 'editor',
@@ -91,4 +100,92 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
   await publish('editor', { base: 5, content: 'forbidden' }, 403)
   await request('owner', path + '/members/viewer', 'DELETE')
   await request('viewer', path, 'GET', undefined, 404)
+
+  assert.deepEqual(effectivePermissions({ role: 'Editor', permissions: null }), permissions)
+  const invite = await request('owner', path + '/invites', 'POST', { email: 'limited@example.com', role: 'Editor' })
+  const limited = await request('limited', path + '/join', 'POST', { token: invite.token })
+  assert.deepEqual(limited.access, ['tasks.updateAssigned', 'files.draft'])
+  const assigned = await request('owner', path + '/tasks', 'POST', {
+    title: 'Update assigned task', status: 'To do', assigneeId: 'limited',
+  })
+  const assignedId = assigned.project.tasks.at(-1).id
+  await request('limited', path + '/tasks/' + assignedId, 'PATCH', { status: 'Done' })
+  await request('limited', path + '/tasks/' + assignedId, 'PATCH', { status: 'Done', assigneeId: 'owner' }, 403)
+  await request('limited', path + '/tasks/' + taskId, 'PATCH', { status: 'Done' }, 403)
+  await request('limited', path + '/tasks/' + assignedId, 'DELETE', undefined, 403)
+  await request('limited', path + '/members/owner', 'PATCH', { role: 'Viewer' }, 403)
+  await request('limited', '/ai' + path + '/ask', 'POST', { path: file.path, prompt: 'Review' }, 403)
+
+  const newDraft = { id: 'limited-draft', path: 'src/review.js', base: null, content: 'reviewed content' }
+  await request('limited', path + '/publish', 'POST', newDraft, 403)
+  await request('limited', path + '/files/batch', 'POST', { entries: [newDraft] }, 403)
+  await request('limited', path + '/restore', 'POST', { path: file.path, base: 5, version: 1 }, 403)
+  await request('limited', path + '/drafts/batch', 'POST', { entries: [{ path: 'src/batch.js', content: 'batch' }] })
+  await request('limited', path + '/drafts', 'POST', newDraft)
+  assert.equal((await request('owner', path)).drafts.length, 0)
+  const submitted = await request('limited', path + '/drafts/submit', 'POST', newDraft)
+  const submissionId = submitted.project.drafts.find(draft => draft.id === newDraft.id).submissionId
+  const visible = await request('owner', path)
+  assert.equal(visible.drafts[0].submissionId, submissionId)
+  const approval = path + '/drafts/' + newDraft.id + '/publish'
+  await request('owner', approval, 'POST', { submissionId: 'stale' }, 409)
+  await request('owner', path + '/members/editor', 'PATCH', { role: 'Editor', permissions: ['files.publish'] })
+  await request('editor', path + '/publish', 'POST', newDraft, 403)
+  const approved = await request('editor', approval, 'POST', { submissionId })
+  assert.equal(approved.project.files.find(entry => entry.path === newDraft.path).versions[0].authorId, 'limited')
+
+  const stale = await request('limited', path + '/drafts/submit', 'POST', { ...newDraft, id: 'stale', base: 1 })
+  const staleId = stale.project.drafts.find(draft => draft.id === 'stale').submissionId
+  await request('owner', path + '/publish', 'POST', { ...newDraft, id: 'owner-change', base: 1, content: 'new version' })
+  const returned = await request('owner', path + '/drafts/stale/publish', 'POST', { submissionId: staleId }, 409)
+  assert.equal(returned.returnedToAuthor, true)
+  assert.equal(returned.project.drafts.length, 0)
+  assert.equal((await request('limited', path)).drafts.find(draft => draft.id === 'stale').submissionId, null)
+  const analysis = await request('owner', '/ai' + path + '/ask', 'POST', { scope: 'project', prompt: 'Explain the architecture' })
+  assert.equal(analysis.coverage.fullFiles, 2)
+  assert.deepEqual(projectContext.inventory.map(entry => entry.path), ['src/login.js', 'src/review.js'])
+  assert.equal(analysis.draftId, undefined)
+  assert.equal((await request('owner', path)).drafts.length, 0)
+  await request('limited', '/ai' + path + '/ask', 'POST', { scope: 'project', prompt: 'Explain this project' }, 403)
+  await request('owner', path + '/members/limited', 'PATCH', { role: 'Editor', permissions: [] })
+  await request('limited', path + '/drafts', 'POST', newDraft, 403)
+  await request('limited', path + '/tasks/' + assignedId, 'PATCH', { status: 'Done' }, 403)
+
+  const largeProject = await request('owner', '/projects', 'POST', { name: 'Large folder' }, 201)
+  const largePath = '/projects/' + largeProject.id + '/files/batch'
+  const entries = Array.from({ length: 61 }, (_, index) => ({
+    path: 'src/file-' + index + '.js',
+    content: 'x'.repeat(index === 0 ? 300_000 : 40_000),
+  }))
+  const larger = await request('owner', largePath, 'POST', { entries })
+  assert.equal(larger.project.files.length, 61)
+  assert.equal(larger.project.files[0].versions[0].content.length, 300_000)
+  await request('owner', largePath, 'POST', { entries: [{ path: 'too-large.js', content: 'x'.repeat(1_000_001) }] }, 400)
+  await request('owner', largePath, 'POST', { entries: Array.from({ length: 251 }, (_, index) => ({
+    path: 'too-many/' + index + '.js', content: '',
+  })) }, 400)
+
+  const folderProject = await request('owner', '/projects', 'POST', { name: 'Folder deletion' }, 201)
+  const folderPath = '/projects/' + folderProject.id
+  await request('owner', folderPath + '/files/batch', 'POST', { entries: [
+    { path: 'src/app.js', content: 'app' },
+    { path: 'src/sub/helper.js', content: 'helper' },
+    { path: 'src-backup/app.js', content: 'backup' },
+    { path: 'README.md', content: 'root file' },
+  ] })
+  await request('owner', folderPath + '/drafts', 'POST', { path: 'src/sub/draft.js', base: null, content: 'draft' })
+  const folderState = await request('owner', folderPath)
+  const removeFolder = revision => folderPath + '/folders?path=src&revision=' + revision
+  await request('owner', removeFolder(folderState.revision - 1), 'DELETE', undefined, 409)
+  await request('owner', folderPath + '/folders?path=..&revision=' + folderState.revision, 'DELETE', undefined, 400)
+  const inviteViewer = await request('owner', folderPath + '/invites', 'POST', { email: 'viewer@example.com', role: 'Viewer' })
+  const viewed = await request('viewer', folderPath + '/join', 'POST', { token: inviteViewer.token })
+  await request('viewer', removeFolder(viewed.revision), 'DELETE', undefined, 403)
+  const deleted = await request('owner', removeFolder(viewed.revision), 'DELETE')
+  assert.equal(deleted.removedFiles, 2)
+  assert.deepEqual(deleted.project.files.map(file => file.path), ['src-backup/app.js', 'README.md'])
+  assert(!deleted.project.activity.some(entry => entry.path.startsWith('src/')))
+  assert.equal(deleted.project.drafts.length, 0)
+  const recreated = await request('owner', folderPath + '/publish', 'POST', { path: 'src/app.js', base: null, content: 'new app' })
+  assert.equal(recreated.project.files.find(file => file.path === 'src/app.js').versions[0].number, 2)
 })

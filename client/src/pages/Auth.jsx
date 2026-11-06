@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Brand, Button, Icon } from '../components/ui.jsx'
+import { Brand, Button, Icon, Spinner } from '../components/ui.jsx'
 import AuthBackdrop from '../components/AuthBackdrop.jsx'
 import { student } from '../data/demo.js'
 import { auth, authMessage, demoMode, login, loginWithGoogle, register, resetPassword } from '../services/firebase.js'
@@ -68,16 +68,16 @@ export default function Auth({ page, signIn }) {
             : <label>Email<input name="email" type="email" autoComplete="email" placeholder="you@example.com" maxLength={254} required /></label>}
           {!resetting && <label>Password<input name="password" type="password" placeholder={creating ? 'At least 8 characters' : 'Enter your password'} autoComplete={creating ? 'new-password' : 'current-password'} minLength={creating ? 8 : undefined} maxLength={128} required /></label>}
           {signingIn && <a className="auth-forgot" href="#reset-password">Forgot password?</a>}
-          <Button kind="primary" type="submit" disabled={Boolean(busy)}>
+          <Button kind="primary" type="submit" busy={busy === 'form'} disabled={Boolean(busy)}>
             {busy === 'form' ? 'Please wait…' : creating ? 'Create account' : resetting ? 'Send reset link' : 'Sign in'}
           </Button>
         </form>
         {signingIn && <>
           <div className="auth-divider"><span>or</span></div>
-          <button type="button" className="google-button" disabled={Boolean(busy)} onClick={() => run('google', async () => {
+          <button type="button" className="google-button" aria-busy={busy === 'google'} disabled={Boolean(busy)} onClick={() => run('google', async () => {
             if (demoMode) signIn(student)
             else await loginWithGoogle()
-          })}><Icon name="google" />{busy === 'google' ? 'Opening Google…' : 'Continue with Google'}</button>
+          })}>{busy === 'google' ? <Spinner /> : <Icon name="google" />}{busy === 'google' ? 'Opening Google…' : 'Continue with Google'}</button>
         </>}
         {error && <p className="auth-feedback form-error" role="alert">{error}</p>}
         {notice && <p className="auth-feedback" role="status">{notice}</p>}
