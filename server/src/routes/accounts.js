@@ -1,0 +1,78 @@
+import { Router } from 'express'
+import { randomUUID } from 'node:crypto'
+import { rateLimit } from 'express-rate-limit'
+import { emailAddress, fail, field, usernameValue } from '../services/validation.js'
+import { firebaseAdmin } from '../config/firebase.js'
+
+export function accountRoutes(store, authenticate) {
+  const router = Router()
+  const limit = rateLimit({ windowMs: 60_000, limit: 15, message: { error: 'Too many attempts. Try again in a minute.' } })
+
+  router.post('/auth/register', limit, async (request, response) => {
+    const body = request.body || {}
+    const email = emailAddress(body.email)
+    const username = usernameValue(body.username)
+    const name = field(body.name, 'Full name', 100)
+    const password = body.password
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+      fail(400, 'Use a password with 8 to 128 characters.')
+    }
+    if (await store.byUsername(username)) fail(409, 'That username is already taken.')
+    const service = firebaseAdmin()
+    const id = randomUUID()
+    try {
+      await service.createUser({ uid: id, email, displayName: name, password })
+    } catch (error) {
+      if (error.code === 'auth/email-already-exists') fail(409, 'This email already has an account. Sign in or reset your password.')
+      throw error
+    }
+    try {
+      await store.register({ id, email, name, username })
+    } catch (error) {
+      await service.deleteUser(id).catch(() => console.error('Could not roll back a Firebase registration.'))
+      if (error.code === 'ER_DUP_ENTRY') fail(409, 'That username is already taken.')
+      throw error
+    }
+    response.status(201).json({ created: true })
+  })
+
+  router.post('/auth/username', limit, async (request, response) => {
+    const { username, password } = request.body || {}
+    const key = process.env.FIREBASE_WEB_API_KEY
+    if (!key) fail(503, 'Set FIREBASE_WEB_API_KEY in server/.env to enable username sign-in.')
+    if (typeof password !== 'string' || !password.length || password.length > 128) fail(400, 'Enter your password.')
+    const profile = await store.byUsername(usernameValue(username))
+    if (!profile) fail(401, 'Incorrect username or password.')
+    const service = firebaseAdmin()
+    const account = await service.getUser(profile.id)
+    const result = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(key), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: account.email, password, returnSecureToken: true }),
+      signal: AbortSignal.timeout(12_000),
+    }).catch(() => fail(502, 'Firebase sign-in is temporarily unavailable.'))
+    if (result.status === 429) fail(429, 'Too many sign-in attempts. Try again later.')
+    if (result.status >= 500) fail(502, 'Firebase sign-in is temporarily unavailable.')
+    if (!result.ok) fail(401, 'Incorrect username or password.')
+    const data = await result.json()
+    if (data.localId !== profile.id) fail(401, 'Incorrect username or password.')
+    response.json({ token: await service.createCustomToken(profile.id) })
+  })
+
+  router.get('/me', authenticate, async (request, response) => {
+    const profile = await store.syncUser(request.identity)
+    response.json({ ...profile, emailVerified: request.identity.emailVerified })
+  })
+
+  router.patch('/me', authenticate, async (request, response) => {
+    const username = usernameValue(request.body?.username)
+    await store.syncUser(request.identity)
+    try {
+      response.json(await store.updateProfile(request.identity.id, username))
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') fail(409, 'That username is already taken.')
+      throw error
+    }
+  })
+  return router
+}

@@ -1,0 +1,40 @@
+:root {
+  --syntax-comment: #a3adbf;
+  --syntax-keyword: #e6a9fa;
+  --syntax-function: #9bc9ff;
+  --syntax-string: #b9e497;
+  --syntax-number: #ffd099;
+  --syntax-tag: #ffb4bc;
+}
+
+:root[data-theme="light"] {
+  --syntax-comment: #4a5668;
+  --syntax-keyword: #70248f;
+  --syntax-function: #174989;
+  --syntax-string: #215d3b;
+  --syntax-number: #834516;
+  --syntax-tag: #982847;
+}
+
+.token:is(.comment, .prolog, .doctype) { color: var(--syntax-comment); }
+.token:is(.keyword, .operator, .directive) { color: var(--syntax-keyword); }
+.token:is(.function, .class-name, .builtin) { color: var(--syntax-function); }
+.token:is(.string, .char, .attr-value, .regex) { color: var(--syntax-string); }
+.token:is(.number, .boolean, .constant) { color: var(--syntax-number); }
+.token:is(.tag, .attr-name, .property, .selector) { color: var(--syntax-tag); }
+
+.code-field { @apply grid min-w-0 gap-1.5; }
+.code-editor-scroll {
+  @apply max-h-[65vh] overflow-auto rounded-lg border;
+  background: var(--field);
+  border-color: var(--line);
+  font: 400 13px/1.6 var(--mono);
+}
+.code-editor-scroll:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.code-highlight { min-height: calc(var(--editor-rows) * 1.6em + 24px); }
+.code-editor .code-input { caret-color: var(--ink); outline: none; }
+
+@media (forced-colors: active) {
+  .code-highlight { visibility: hidden; }
+  .code-editor .code-input { -webkit-text-fill-color: CanvasText !important; }
+}

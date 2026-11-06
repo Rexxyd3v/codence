@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react'
+import { auth, authMessage, watchAccount } from '../services/firebase.js'
+import { request } from '../services/api.js'
+
+export function useAccount() {
+  const [account, setAccount] = useState(null)
+  const [profile, setProfile] = useState(null)
+  const [loading, setLoading] = useState(Boolean(auth))
+  const [error, setError] = useState('')
+
+  async function refresh(current = auth?.currentUser, forceToken = false) {
+    if (!current) return
+    setError('')
+    try {
+      if (forceToken) {
+        await current.reload()
+        await current.getIdToken(true)
+      }
+      const next = await request('/me', { account: current })
+      if (auth.currentUser?.uid === current.uid) setProfile(next)
+    } catch (error) {
+      if (auth.currentUser?.uid === current.uid) setError(authMessage(error))
+    }
+  }
+
+  useEffect(() => {
+    if (!auth) return
+    return watchAccount(async current => {
+      setAccount(current)
+      setProfile(null)
+      setError('')
+      if (current) {
+        setLoading(true)
+        await refresh(current)
+      }
+      setLoading(false)
+    })
+  }, [])
+
+  return { account, profile, loading, error, refresh }
+}

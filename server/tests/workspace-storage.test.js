@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { loadProject, saveProjectRows } from '../src/db/workspace.js'
+
+const metadata = {
+  id: 'project-1', name: 'Test project', description: '', revision: 2, next_task_number: 2,
+}
+
+test('relational rows reconstruct ordered versions and project membership', async () => {
+  const connection = {
+    async execute(sql, params) {
+      assert.deepEqual(params, [metadata.id])
+      if (sql.includes('FROM project_members')) return [[{ id: 'alice', name: 'Alice', role: 'Owner' }]]
+      if (sql.includes('FROM files')) return [[{ path: 'src/app.js' }]]
+      if (sql.includes('FROM file_versions')) return [[
+        { path: 'src/app.js', number: 3, content: 'new' },
+        { path: 'src/app.js', number: 2, content: 'old' },
+      ]]
+      if (sql.includes('FROM file_path_counters')) return [[{ path: 'src/removed.js', next_version: 6 }]]
+      return [[]]
+    },
+  }
+  const result = await loadProject(connection, metadata)
+  assert.equal(result.members[0].role, 'Owner')
+  assert.equal(result.nextVersionByPath['src/removed.js'], 6)
+  assert.deepEqual(result.files, [{ path: 'src/app.js', name: 'app.js', versions: [
+    { number: 3, content: 'new' }, { number: 2, content: 'old' },
+  ] }])
+})
+
+test('writes unlink a task before deleting it and skip unchanged file rows', async () => {
+  const previous = {
+    id: metadata.id, members: [{ id: 'alice', role: 'Owner' }],
+    tasks: [{ id: 'SP-01', title: 'Check login', status: 'Done' }],
+    files: [{ path: 'app.js', versions: [{
+      number: 1, content: 'console.log(1)', author: 'Alice', authorId: 'alice',
+      date: '2026-11-06T00:00:00.000Z', taskId: 'SP-01',
+    }] }],
+    drafts: [], invites: [], activity: [],
+  }
+  const updated = structuredClone(previous)
+  updated.tasks = []
+  updated.files[0].versions[0].taskId = ''
+  const statements = []
+  const connection = { async execute(sql, params) { statements.push({ sql, params }) } }
+
+  await saveProjectRows(connection, updated, previous)
+
+  assert.equal(statements.length, 2)
+  assert.match(statements[0].sql, /^UPDATE file_versions /)
+  assert.equal(statements[0].params[4], null)
+  assert.deepEqual(statements[1], {
+    sql: 'DELETE FROM tasks WHERE project_id = ? AND id = ?',
+    params: [metadata.id, 'SP-01'],
+  })
+})

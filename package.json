@@ -1,0 +1,20 @@
+{
+  "name": "codence",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Root commands for the Codence client and server",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "setup": "npm --prefix client ci && npm --prefix server ci",
+    "dev": "npm --prefix client run dev",
+    "dev:client": "npm --prefix client run dev",
+    "dev:server": "npm --prefix server run dev",
+    "build": "npm --prefix client run build",
+    "preview": "npm --prefix client run preview",
+    "start": "npm --prefix server start",
+    "test": "npm --prefix server test",
+    "db:migrate": "npm --prefix server run db:migrate"
+  }
+}

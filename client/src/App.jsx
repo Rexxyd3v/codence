@@ -1,0 +1,564 @@
+import React, { useEffect, useState } from 'react'
+import Workspace, { pageNames } from './components/Workspace.jsx'
+import Auth, { authPages } from './pages/Auth.jsx'
+import Overview from './pages/Overview.jsx'
+import { EditFile, Files, History, Review } from './pages/Files.jsx'
+import { Tasks, TaskForm } from './pages/Tasks.jsx'
+import { Invite, Members, ProjectForm, Projects } from './pages/Team.jsx'
+import { Duplicate, Published, RenameUpload, ReviewUpload, Upload } from './pages/Upload.jsx'
+import { AIEdit, AISettings, AskAI, ProviderForm, providers } from './pages/Assistant.jsx'
+import { starterProjects } from './data/demo.js'
+import { useStoredState } from './data/storage.js'
+import { request } from './services/api.js'
+import { demoMode, logout, verifyEmail } from './services/firebase.js'
+import { useAccount } from './hooks/useAccount.js'
+import { Account, JoinProject } from './pages/Account.jsx'
+
+const emptyProject = { id: '', name: 'My projects', members: [], tasks: [], files: [], activity: [] }
+const providerIds = ['gemini', 'claude', 'openai']
+
+function readRoute() {
+  const [page, query] = window.location.hash.slice(1).split('?')
+  return { page, params: new URLSearchParams(query) }
+}
+
+function go(page, params = {}) {
+  const query = new URLSearchParams(params).toString()
+  window.location.hash = page + (query ? '?' + query : '')
+}
+
+function publicationDate() {
+  return new Date().toLocaleString('en', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+export default function App() {
+  const [route, setRoute] = useState(readRoute)
+  const [theme, setTheme] = useStoredState('codence-theme', 'dark')
+  const [demoUser, setUser] = useStoredState('codence-user', null)
+  const [demoProjects, setProjects] = useStoredState('codence-projects', starterProjects)
+  const [demoProjectId, setProjectId] = useStoredState('codence-project', starterProjects[0].id)
+  const [demoProvider, setProvider] = useStoredState('codence-provider', providers[0])
+  const session = useAccount()
+  const user = demoMode ? demoUser : session.profile
+  const [liveProjects, setLiveProjects] = useState([])
+  const [liveProjectId, setLiveProjectId] = useState('')
+  const [liveProvider, setLiveProvider] = useState('gemini')
+  const [loadingProjects, setLoadingProjects] = useState(false)
+  const [aiBusy, setAiBusy] = useState(false)
+  const [invitation, setInvitation] = useState(null)
+  const projects = demoMode ? demoProjects : liveProjects
+  const projectId = demoMode ? demoProjectId : liveProjectId
+  const provider = demoMode ? demoProvider : providers[providerIds.indexOf(liveProvider)] || providers[0]
+  const [selectedPath, setSelectedPath] = useState('')
+  const [pending, setPending] = useState(null)
+  const [chats, setChats] = useState({})
+  const [notice, setNotice] = useState('')
+  const currentProject = projects.find(entry => entry.id === projectId) || projects[0] || emptyProject
+  const role = demoMode ? 'Owner' : currentProject.members.find(member => member.id === user?.id)?.role
+  const project = { ...currentProject, canEdit: role === 'Editor' || role === 'Owner', canManage: role === 'Owner' }
+  const currentPath = route.params.get('file') || selectedPath
+  const file = project.files.find(entry => entry.path === currentPath) || project.files[0]
+  const latest = file?.versions[0]
+  const before = file?.versions.slice(1).find(version => String(version.number) === route.params.get('v')) || file?.versions[1]
+  const task = project.tasks.find(entry => entry.id === (route.params.get('task') || latest?.taskId))
+  const chatKey = project.id + '/' + file?.path
+  const chat = chats[chatKey] || { messages: [], suggestion: null }
+  const suggestion = chat.suggestion?.base === latest?.number ? chat.suggestion : null
+  const drafts = project.drafts || []
+  const draftId = route.params.get('draft')
+  const savedUpload = drafts.find(entry => entry.id === draftId)
+  const upload = !draftId || pending?.id === draftId ? pending : savedUpload
+  const uploadFile = project.files.find(entry => entry.path === upload?.path)
+  const rawPage = route.page
+  let page = Object.hasOwn(pageNames, rawPage) ? rawPage : 'overview'
+
+  if (!user) page = authPages.includes(rawPage) ? rawPage : 'sign-in'
+  if (!demoMode && user && !project.id && !['new-project', 'projects', 'join', 'account', 'ai-settings', 'provider'].includes(page)) page = 'projects'
+  if (!demoMode && user && !project.canEdit && ['upload', 'edit-file', 'new-task', 'conflict', 'review-upload'].includes(page)) page = 'overview'
+  if (!demoMode && user && !project.canManage && page === 'invite') page = 'members'
+  if (user && ['history', 'review', 'published', 'edit-file'].includes(page) && (!file || (page === 'review' && !before))) page = 'files'
+  if (user && page === 'task-details' && !task) page = 'tasks'
+  if (user && ['duplicate', 'rename'].includes(page) && (!pending || !uploadFile)) page = 'upload'
+  if (user && ['conflict', 'review-upload'].includes(page) && !upload) page = 'upload'
+  if (user && page === 'ai-edit' && !suggestion) page = 'ask-ai'
+
+  useEffect(() => {
+    function navigate() {
+      setRoute(readRoute())
+      setNotice('')
+      window.scrollTo(0, 0)
+      document.querySelector('.profile-menu')?.removeAttribute('open')
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = user ? theme : 'dark'
+  }, [theme, user])
+
+  useEffect(() => {
+    const path = route.params.get('file')
+    if (path) setSelectedPath(path)
+  }, [route])
+
+  useEffect(() => {
+    if (demoMode || route.page !== 'join') return
+    const id = route.params.get('project')
+    const token = route.params.get('token')
+    if (id && token) setInvitation({ id, token })
+  }, [route])
+
+  useEffect(() => {
+    if (demoMode || !user?.id || !session.account) return
+    let cancelled = false
+    setLoadingProjects(true)
+    async function load() {
+      try {
+        const list = await request('/projects', { account: session.account })
+        const first = list.find(entry => entry.id === localStorage.getItem('codence-live-project')) || list[0]
+        if (first) {
+          const detail = await request('/projects/' + first.id, { account: session.account })
+          if (!cancelled) {
+            setLiveProjects(list.map(entry => entry.id === detail.id ? detail : entry))
+            setLiveProjectId(detail.id)
+          }
+        } else if (!cancelled) setLiveProjects([])
+        if (!cancelled) setLiveProvider(user.provider || 'gemini')
+      } catch (error) {
+        if (!cancelled) setNotice(error.message)
+      } finally {
+        if (!cancelled) setLoadingProjects(false)
+      }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [user?.id, session.account])
+
+  useEffect(() => {
+    if (!demoMode && user && invitation && authPages.includes(route.page)) go('join')
+  }, [user, invitation, route.page])
+
+  async function perform(work) {
+    try {
+      return await work()
+    } catch (error) {
+      setNotice(error.message)
+      return false
+    }
+  }
+
+  function api(path, options) {
+    return request(path, { ...options, account: session.account })
+  }
+
+  function rememberProject(next) {
+    setLiveProjects(current => current.some(entry => entry.id === next.id)
+      ? current.map(entry => entry.id === next.id && (next.revision || 0) >= (entry.revision || 0) ? next : entry)
+      : [...current, next])
+  }
+
+  async function changeProject(path, method, body) {
+    try {
+      const result = await api('/projects/' + project.id + path, { method, body })
+      if (result?.project) rememberProject(result.project)
+      return result
+    } catch (error) {
+      if (!error.data?.conflict) throw error
+      rememberProject(error.data.project)
+      return error.data
+    }
+  }
+
+  function signIn(account) {
+    setUser(account)
+    go('overview')
+  }
+
+  async function signOut() {
+    if (demoMode) setUser(null)
+    else {
+      if (await perform(async () => { await logout(); return true }) === false) return
+      setLiveProjects([])
+      setLiveProjectId('')
+    }
+    setPending(null)
+    setChats({})
+    go('sign-in')
+  }
+
+  function saveProjects(nextProjects) {
+    try {
+      setProjects(nextProjects)
+      return true
+    } catch {
+      setNotice('This browser is out of storage. Your latest change is still open on this page.')
+      return false
+    }
+  }
+
+  function updateProject(changes) {
+    return saveProjects(projects.map(entry => entry.id === project.id ? { ...project, ...changes } : entry))
+  }
+
+  async function selectProject(id) {
+    if (demoMode) setProjectId(id)
+    else {
+      const detail = await perform(() => api('/projects/' + id))
+      if (!detail) return
+      rememberProject(detail)
+      setLiveProjectId(id)
+      localStorage.setItem('codence-live-project', id)
+    }
+    setSelectedPath('')
+    setPending(null)
+    go('overview')
+  }
+
+  async function createProject(name, description) {
+    if (!demoMode) {
+      const next = await perform(() => api('/projects', { method: 'POST', body: { name, description } }))
+      if (next) {
+        rememberProject(next)
+        await selectProject(next.id)
+      }
+      return
+    }
+    const id = crypto.randomUUID()
+    if (saveProjects([...projects, { id, name, description, members: [user], tasks: [], files: [], activity: [] }])) selectProject(id)
+  }
+
+  function openFile(path, pageName = 'files') {
+    setSelectedPath(path)
+    go(pageName, { file: path })
+  }
+
+  function openTask(id) {
+    go('task-details', { task: id })
+  }
+
+  async function saveTask(taskData) {
+    if (!demoMode) {
+      const path = taskData.id ? '/tasks/' + encodeURIComponent(taskData.id) : '/tasks'
+      if (await perform(() => changeProject(path, taskData.id ? 'PATCH' : 'POST', taskData))) go('tasks')
+      return
+    }
+    const nextNumber = project.nextTaskNumber || Math.max(0, ...project.tasks.map(entry => Number(entry.id.split('-')[1]))) + 1
+    const id = taskData.id || 'SP-' + String(nextNumber).padStart(2, '0')
+    const tasks = taskData.id
+      ? project.tasks.map(entry => entry.id === id ? taskData : entry)
+      : [...project.tasks, { ...taskData, id }]
+    if (updateProject({ tasks, nextTaskNumber: taskData.id ? nextNumber : nextNumber + 1 })) go('tasks')
+  }
+
+  async function removeTask(id) {
+    if (!demoMode) {
+      if (await perform(() => changeProject('/tasks/' + encodeURIComponent(id), 'DELETE'))) go('tasks')
+      return
+    }
+    const nextTaskNumber = project.nextTaskNumber || Math.max(...project.tasks.map(entry => Number(entry.id.split('-')[1]))) + 1
+    if (updateProject({ tasks: project.tasks.filter(entry => entry.id !== id), nextTaskNumber })) go('tasks')
+  }
+
+  async function removeFile(path) {
+    if (!demoMode) {
+      const base = project.files.find(file => file.path === path)?.versions[0].number
+      const query = new URLSearchParams({ path, base })
+      if (!await perform(() => changeProject('/files?' + query, 'DELETE'))) return false
+      setSelectedPath('')
+      go('files')
+      return true
+    }
+    const files = project.files.filter(entry => entry.path !== path)
+    const activity = project.activity.filter(entry => entry.path !== path)
+    if (!updateProject({ files, activity })) return false
+    if (files.length) openFile(files[0].path)
+    else {
+      setSelectedPath('')
+      go('files')
+    }
+    return true
+  }
+
+  async function invite(member) {
+    if (!demoMode) {
+      const result = await perform(() => changeProject('/invites', 'POST', member))
+      if (!result) return
+      const url = new URL(window.location.href)
+      url.hash = 'join?' + new URLSearchParams({ project: project.id, token: result.token })
+      return url.toString()
+    }
+    if (updateProject({ members: [...project.members, member] })) go('members')
+  }
+
+  function reviewUpload(draft) {
+    const existingFile = project.files.find(entry => entry.path === draft.path)
+    const nextDraft = { ...draft, id: draft.id || crypto.randomUUID() }
+    setPending(nextDraft)
+    if (existingFile && draft.base === null) {
+      go('duplicate')
+    } else if (existingFile && existingFile.versions[0].number !== draft.base) {
+      go('conflict', { draft: nextDraft.id })
+      saveDraft(nextDraft)
+    } else {
+      go('review-upload', { draft: nextDraft.id })
+    }
+  }
+
+  function resumeDraft(draft) {
+    const savedFile = project.files.find(entry => entry.path === draft.path)
+    setPending(null)
+    go((savedFile?.versions[0].number ?? null) !== draft.base ? 'conflict' : 'review-upload', { draft: draft.id })
+  }
+
+  async function saveDraft(draft) {
+    if (!demoMode) {
+      const result = await perform(() => changeProject('/drafts', 'POST', draft))
+      if (result) setPending(current => current?.id === draft.id ? null : current)
+      return Boolean(result)
+    }
+    const nextDrafts = drafts.some(entry => entry.id === draft.id)
+      ? drafts.map(entry => entry.id === draft.id ? draft : entry)
+      : [...drafts, draft]
+    if (!updateProject({ drafts: nextDrafts })) return false
+    setPending(draft)
+    return true
+  }
+
+  async function publish(draft, restoreVersion) {
+    if (!demoMode) {
+      const result = await perform(() => changeProject(restoreVersion ? '/restore' : '/publish', 'POST', {
+        ...draft, id: draft.id || crypto.randomUUID(), version: restoreVersion,
+      }))
+      if (!result) return
+      setPending(null)
+      if (result.conflict) go('conflict', { draft: result.draftId })
+      else openFile(result.published, 'published')
+      return
+    }
+    const entry = project.files.find(item => item.path === draft.path)
+    if (entry && draft.base === null) {
+      reviewUpload(draft)
+      return
+    }
+    const number = (entry?.versions[0].number || 0) + 1
+    const note = draft.note || project.tasks.find(taskEntry => taskEntry.id === draft.taskId)?.title || 'File update'
+    const date = publicationDate()
+    const version = { number, content: draft.content, author: user.name, date, note, taskId: draft.taskId }
+    const files = entry
+      ? project.files.map(item => item.path === draft.path ? { ...item, versions: [version, ...item.versions] } : item)
+      : [...project.files, { name: draft.path.split('/').at(-1), path: draft.path, versions: [version] }]
+    const activity = [{ path: draft.path, author: user.name, date, note, action: `published v${number}` }, ...project.activity]
+    const remainingDrafts = drafts.filter(entry => entry.id !== draft.id)
+    if (updateProject({ files, activity, drafts: remainingDrafts })) {
+      if (page === 'ai-edit') clearSuggestion()
+      setPending(null)
+      openFile(draft.path, 'published')
+    }
+  }
+
+  async function addFiles(entries) {
+    if (!demoMode) {
+      const result = await perform(() => changeProject('/files/batch', 'POST', { entries }))
+      if (result) openFile(result.published)
+      return
+    }
+    const date = publicationDate()
+    const files = entries.map(({ name, path, content, taskId }) => ({
+      name, path, versions: [{ number: 1, content, taskId, author: user.name, date, note: 'Folder upload' }],
+    }))
+    const activity = files.map(file => ({
+      path: file.path, author: user.name, date, note: 'Folder upload', action: 'uploaded v1',
+    }))
+    if (updateProject({ files: [...project.files, ...files], activity: [...activity, ...project.activity] })) {
+      setPending(null)
+      openFile(files[0].path)
+    }
+  }
+
+  async function send(prompt) {
+    if (!file) return
+    if (!demoMode) {
+      if (aiBusy) return
+      setAiBusy(true)
+      setChats(current => ({ ...current, [chatKey]: { messages: [...chat.messages, { from: 'you', text: prompt }] } }))
+      const result = await perform(() => api('/ai/projects/' + project.id + '/ask', { method: 'POST', body: { path: file.path, prompt } }))
+      setAiBusy(false)
+      if (!result) return
+      if (result.project) rememberProject(result.project)
+      setChats(current => ({
+        ...current,
+        [chatKey]: { messages: [...(current[chatKey]?.messages || []), { from: 'assistant', text: result.answer, draftId: result.draftId }] },
+      }))
+      return
+    }
+    const editPrompt = /make|clearer|shorten|change the|update the|rewrite|edit/i.test(prompt)
+    const errorMessage = 'Enter your email address.'
+    let answer = 'This demo can summarize the latest version or preview a shorter missing-email error in Login.jsx.'
+    let action
+    let nextSuggestion = suggestion
+
+    if (editPrompt && latest.content.includes(errorMessage)) {
+      answer = 'I drafted a shorter missing-email message. Review the change before publishing it.'
+      action = 'ai-edit'
+      nextSuggestion = { prompt, before: errorMessage, after: 'Email is required.', base: latest.number }
+    } else if (!editPrompt && /version|changed|explain|summary|summarize|compare/i.test(prompt)) {
+      answer = latest.number === 4 && file.path === 'src/pages/Login.jsx'
+        ? 'Version 4 checks whether the email field is empty before signing in. It shows an error if the field is blank and connects the login form to the submit handler.'
+        : `The latest version of ${file.name} is v${latest.number}, published by ${latest.author}. Its version note is “${latest.note}.”`
+      if (file.versions.length > 1) action = 'review'
+    }
+
+    setChats({ ...chats, [chatKey]: { messages: [...chat.messages, { from: 'you', text: prompt }, { from: 'assistant', text: answer, action }], suggestion: nextSuggestion } })
+  }
+
+  function clearSuggestion() {
+    const messages = chat.messages.map(message => message.action === 'ai-edit' ? { ...message, action: null } : message)
+    setChats({ ...chats, [chatKey]: { messages, suggestion: null } })
+  }
+
+  async function chooseProvider(label) {
+    if (demoMode) {
+      setProvider(label)
+      return true
+    }
+    const result = await perform(() => api('/ai/settings', {
+      method: 'PUT', body: { provider: providerIds[providers.indexOf(label)] },
+    }))
+    if (result) setLiveProvider(result.provider)
+    return Boolean(result)
+  }
+
+  function refreshAccount() {
+    return session.refresh(session.account, true)
+  }
+
+  function resendVerification() {
+    return perform(async () => { await verifyEmail(); return true })
+  }
+
+  async function joinProject() {
+    if (!invitation) return
+    const joined = await perform(() => api('/projects/' + invitation.id + '/join', {
+      method: 'POST', body: { token: invitation.token },
+    }))
+    if (!joined) return
+    rememberProject(joined)
+    setInvitation(null)
+    await selectProject(joined.id)
+  }
+
+  if (session.loading || (user && loadingProjects)) return <main className="auth grid place-items-center" role="status">Loading your workspace…</main>
+  if (!demoMode && session.account && !user && session.error) return <main className="auth grid place-items-center">
+    <div className="auth-box"><p role="alert">{session.error}</p><button onClick={refreshAccount}>Retry</button><button onClick={signOut}>Sign out</button></div>
+  </main>
+  if (!user) return <Auth key={page} page={page} signIn={signIn} />
+
+  let screen
+  switch (page) {
+    case 'overview':
+      screen = <Overview project={project} go={go} openFile={openFile} resumeDraft={resumeDraft} />
+      break
+    case 'projects':
+      screen = <Projects projects={projects} go={go} selectProject={selectProject} />
+      break
+    case 'join':
+      screen = invitation ? <JoinProject user={user} join={joinProject} go={go} resendVerification={resendVerification} refreshAccount={refreshAccount} />
+        : <Projects projects={projects} go={go} selectProject={selectProject} />
+      break
+    case 'account':
+      screen = <Account user={user} resendVerification={resendVerification} refreshAccount={refreshAccount} updateUsername={username => perform(async () => {
+        await api('/me', { method: 'PATCH', body: { username } })
+        await session.refresh()
+        return true
+      })} />
+      break
+    case 'new-project':
+      screen = <ProjectForm go={go} createProject={createProject} />
+      break
+    case 'files':
+      screen = <Files project={project} file={file} fileOpened={route.params.has('file')} go={go} openFile={openFile} removeFile={removeFile} />
+      break
+    case 'edit-file':
+      screen = <EditFile file={file} go={go} reviewUpload={reviewUpload} />
+      break
+    case 'history':
+      screen = <History file={file} go={go} compare={number => go('review', { file: file.path, v: number })} />
+      break
+    case 'review':
+      screen = <Review file={file} before={before} task={task} go={go} openTask={openTask} canEdit={project.canEdit} restore={version => publish({ ...version, path: file.path, base: latest.number, note: `Restored v${version.number}` }, version.number)} />
+      break
+    case 'upload':
+      screen = <Upload project={project} file={file} preferredMode={route.params.get('mode') === 'version' ? 'version' : 'new'} initialUpload={route.params.has('reuse') ? pending : null} go={go} reviewUpload={reviewUpload} addFiles={addFiles} />
+      break
+    case 'duplicate':
+      screen = <Duplicate draft={upload} go={go} onUpdate={() => {
+        setPending({ ...upload, base: uploadFile.versions[0].number })
+        go('upload', { mode: 'version', reuse: 'yes' })
+      }} />
+      break
+    case 'rename':
+      screen = <RenameUpload draft={upload} project={project} go={go} reviewUpload={reviewUpload} />
+      break
+    case 'conflict':
+    case 'review-upload':
+      screen = <ReviewUpload draft={upload} draftSaved={drafts.some(entry => entry.id === upload.id)} file={uploadFile} project={project} go={go} publish={publish} saveDraft={saveDraft} updateDraft={setPending} demo={demoMode} discardDraft={!demoMode ? async () => {
+        if (await perform(() => changeProject('/drafts/' + encodeURIComponent(upload.id), 'DELETE'))) {
+          setPending(null)
+          go('overview')
+        }
+      } : undefined} />
+      break
+    case 'published':
+      screen = <Published file={file} project={project} go={go} />
+      break
+    case 'tasks':
+      screen = <Tasks project={project} user={user} go={go} openTask={openTask} />
+      break
+    case 'new-task':
+    case 'task-details':
+      screen = <TaskForm task={page === 'task-details' ? task : null} project={project} user={user} go={go} saveTask={saveTask} removeTask={removeTask} openFile={openFile} demo={demoMode} />
+      break
+    case 'members':
+      screen = <Members project={project} go={go} user={user} manage={!demoMode && project.canManage ? {
+        role: (id, role) => perform(() => changeProject('/members/' + encodeURIComponent(id), 'PATCH', { role })),
+        remove: id => perform(() => changeProject('/members/' + encodeURIComponent(id), 'DELETE')),
+        revoke: id => perform(() => changeProject('/invites/' + encodeURIComponent(id), 'DELETE')),
+        update: (name, description) => perform(() => changeProject('', 'PATCH', { name, description })),
+        delete: () => perform(async () => {
+          await changeProject('', 'DELETE')
+          setLiveProjects(current => current.filter(entry => entry.id !== project.id))
+          const next = projects.find(entry => entry.id !== project.id)
+          if (next) await selectProject(next.id)
+          else setLiveProjectId('')
+          go('projects')
+        }),
+      } : null} />
+      break
+    case 'invite':
+      screen = <Invite project={project} go={go} invite={invite} />
+      break
+    case 'ask-ai':
+      screen = <AskAI file={file} go={go} messages={chat.messages} send={send} provider={provider} demo={demoMode} busy={aiBusy} drafts={drafts} />
+      break
+    case 'ai-edit':
+      screen = <AIEdit file={file} suggestion={suggestion} project={project} go={go} publish={publish} provider={provider} send={send} discard={() => {
+        clearSuggestion()
+        go('ask-ai')
+      }} />
+      break
+    case 'ai-settings':
+      screen = <AISettings provider={provider} chooseProvider={chooseProvider} go={go} demo={demoMode} />
+      break
+    case 'provider':
+      screen = <ProviderForm provider={route.params.get('name') || provider} chooseProvider={chooseProvider} go={go} demo={demoMode} />
+      break
+    default:
+      screen = null
+  }
+
+  return <Workspace page={page} project={project} user={user} theme={theme} setTheme={setTheme} signOut={signOut} demo={demoMode}>
+    {notice && <p className="notice global-notice" role="alert">{notice}</p>}
+    <React.Fragment key={page + ':' + route.params.toString() + ':' + project.id}>{screen}</React.Fragment>
+  </Workspace>
+}
