@@ -6,7 +6,7 @@ Codence has a React client and an Express API. Live mode uses Firebase for accou
 
 ## Requirements
 
-- Node.js 22.12 or newer (verified locally with Node.js 24).
+- Node.js 22.13+ (22.x) or Node.js 24+ (verified locally with Node.js 24).
 - npm, included with Node.js.
 
 ## Install
@@ -72,9 +72,15 @@ Terminal 2 — React app:
 npm run dev
 ```
 
-Open [Codence](http://localhost:5173). The API listens on port 3001. Vite forwards `/api` requests to it. The server restarts when its source changes, and Vite updates the frontend during editing.
+Open [Codence](http://localhost:5173). The API listens on port 3001. Vite forwards `/api` requests to it. Nodemon restarts the server when its source changes, and Vite updates the frontend during editing. Axios handles the client's API requests and the server's Firebase and AI provider requests.
 
 `npm run dev` starts the client only. Keep the API terminal running when testing server requests.
+
+The open project checks for team updates every three seconds while the browser tab is visible. It also checks when you return to the tab or reconnect. A small revision request detects changes before fetching updated project data. Notifications and the current project update together.
+
+In the notification bell, use **Select** to choose multiple items, then **Mark as read** or **Delete selected**. **Select all** applies to the current filter. Deleting one or several notifications requires confirmation with **Cancel**, and **Undo** restores the last deleted batch. Notification read and delete preferences are stored in the browser for each account and project.
+
+Run `npm run lint` from the project root to check the client and server with ESLint. Use `npm run lint:fix` to apply available automatic fixes. Each folder also has its own `lint` and `lint:fix` commands. Run `npm test` for the server tests and `npm run build` for the client production build.
 
 Check [API health through Vite](http://localhost:5173/api/health). Expected response:
 

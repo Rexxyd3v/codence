@@ -1,7 +1,14 @@
 import { initializeApp } from 'firebase/app'
 import {
-  getAuth, GoogleAuthProvider, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail,
-  signInWithCustomToken, signInWithEmailAndPassword, signInWithPopup, signOut,
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
 } from 'firebase/auth'
 import { request } from './api.js'
 
@@ -12,12 +19,12 @@ const config = {
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 }
-export const auth = !demoMode && Object.values(config).every(Boolean)
-  ? getAuth(initializeApp(config))
-  : null
+export const auth =
+  !demoMode && Object.values(config).every(Boolean) ? getAuth(initializeApp(config)) : null
 
 function getFirebase() {
-  if (!auth) throw new Error('Firebase is not configured. Follow the setup instructions in README.md.')
+  if (!auth)
+    throw new Error('Firebase is not configured. Follow the setup instructions in README.md.')
   return auth
 }
 
@@ -30,7 +37,10 @@ export async function login(identifier, password) {
   if (identifier.includes('@')) {
     await signInWithEmailAndPassword(service, identifier, password)
   } else {
-    const { token } = await request('/auth/username', { method: 'POST', body: { username: identifier, password } })
+    const { token } = await request('/auth/username', {
+      method: 'POST',
+      body: { username: identifier, password },
+    })
     await signInWithCustomToken(service, token)
   }
 }
@@ -72,10 +82,15 @@ export function authMessage(error) {
     'auth/popup-blocked': 'Allow pop-ups for Codence and try again.',
     'auth/unauthorized-domain': 'Add this site to Firebase Authentication authorized domains.',
     'auth/operation-not-allowed': 'Enable this sign-in method in Firebase Authentication.',
-    'auth/account-exists-with-different-credential': 'This email uses another sign-in method. Try your email and password.',
+    'auth/account-exists-with-different-credential':
+      'This email uses another sign-in method. Try your email and password.',
     'auth/too-many-requests': 'Too many attempts. Try again later.',
     'auth/network-request-failed': 'Could not reach Firebase. Check your connection and try again.',
   }
-  if (error.code?.startsWith('auth/')) return messages[error.code] || 'Firebase could not complete this request. Check your configuration and try again.'
+  if (error.code?.startsWith('auth/'))
+    return (
+      messages[error.code] ||
+      'Firebase could not complete this request. Check your configuration and try again.'
+    )
   return error.message
 }

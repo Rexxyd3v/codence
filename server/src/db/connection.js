@@ -23,10 +23,12 @@ export function database() {
     database: process.env.MYSQL_DATABASE,
     connectionLimit: 8,
     connectTimeout: 8000,
-    ssl: tls ? {
-      rejectUnauthorized: true,
-      ca,
-    } : undefined,
+    ssl: tls
+      ? {
+          rejectUnauthorized: true,
+          ca,
+        }
+      : undefined,
   })
   return pool
 }

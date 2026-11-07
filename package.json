@@ -4,7 +4,7 @@
   "private": true,
   "description": "Root commands for the Codence client and server",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.13.0 || >=24"
   },
   "scripts": {
     "setup": "npm --prefix client ci && npm --prefix server ci",
@@ -15,6 +15,8 @@
     "preview": "npm --prefix client run preview",
     "start": "npm --prefix server start",
     "test": "npm --prefix server test",
+    "lint": "npm --prefix client run lint && npm --prefix server run lint",
+    "lint:fix": "npm --prefix client run lint:fix && npm --prefix server run lint:fix",
     "db:migrate": "npm --prefix server run db:migrate"
   }
 }

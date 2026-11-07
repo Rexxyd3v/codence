@@ -1,0 +1,79 @@
+.notification-trigger {
+  @apply relative inline-flex size-10 items-center justify-center rounded-lg border;
+  border-color: transparent;
+  color: var(--muted);
+}
+.notification-trigger:hover, .notification-trigger[aria-expanded="true"] { background: var(--soft); border-color: var(--line); color: var(--ink); }
+.notification-count {
+  @apply absolute -top-0.5 -right-1 flex min-h-4 min-w-4 items-center justify-center rounded-full px-1;
+  background: var(--ink);
+  color: var(--page);
+  font-size: 10px;
+  font-weight: 800;
+}
+.notification-panel {
+  @apply rounded-xl border shadow-2xl;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(408px, calc(100vw - 24px));
+  max-height: calc(100dvh - 96px);
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.notification-panel:popover-open { display: flex; flex-direction: column; }
+.notification-header { @apply flex shrink-0 items-start justify-between gap-3 px-5 pt-5 pb-3; }
+.notification-header h2 { font-size: 18px; }
+.notification-header p { @apply mt-1; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.notification-sync { @apply mt-1; font-size: 10px; }
+.notification-close { @apply -mt-1 -mr-2 flex size-9 items-center justify-center rounded-lg; color: var(--muted); font-size: 24px; }
+.notification-close:hover { background: var(--soft); color: var(--ink); }
+.notification-tools { @apply flex shrink-0 items-center justify-between gap-2 px-5 pb-4; font-size: 11px; color: var(--muted); }
+.notification-tools > div { @apply flex items-center gap-3; }
+.notification-tools button { @apply min-h-7 rounded; }
+.notification-tools button:hover:not(:disabled) { color: var(--ink); }
+.notification-filters { @apply mx-4 mb-3 grid shrink-0 grid-cols-4 gap-1 rounded-lg p-1; background: var(--page); }
+.notification-filters button { @apply min-h-9 rounded-md px-1 text-center; color: var(--muted); font-size: 12px; }
+.notification-filters button[aria-pressed="true"] { background: var(--soft); color: var(--ink); font-weight: 700; }
+.notification-list { @apply min-h-0 overflow-y-auto; max-height: 440px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.notification-item { @apply relative border-t; border-color: var(--line); }
+.notification-checkbox { @apply absolute top-3.5 left-3 z-10 grid size-8 place-items-center; cursor: pointer; }
+.notification-panel input[type="checkbox"] { @apply size-4 min-h-0 p-0; accent-color: var(--ink); }
+.notification-row.is-selecting { @apply pl-13 pr-8; }
+.notification-row.is-selecting.is-selected { background: var(--soft); box-shadow: inset 2px 0 var(--ink); }
+.notification-selection { @apply shrink-0 border-t px-5 py-2.5; border-color: var(--line); }
+.notification-selection-heading { @apply flex items-center justify-between gap-2; font-size: 11px; color: var(--muted); }
+.notification-selection-heading label { @apply flex min-h-8 items-center gap-2; font-size: 12px; }
+.notification-bulk-actions { @apply mt-1 flex items-center gap-2; }
+.notification-bulk-actions button { @apply min-h-8 rounded-md border px-2.5 font-semibold; border-color: var(--line); font-size: 11px; }
+.notification-bulk-actions button:hover:not(:disabled) { background: var(--soft); }
+.notification-bulk-actions .notification-delete-selected { color: var(--removed-ink); }
+.notification-item > .file-action-menu { @apply absolute top-3 right-2; opacity: 0; }
+.notification-item:hover > .file-action-menu, .notification-item:focus-within > .file-action-menu { opacity: 1; }
+@media (hover: none) { .notification-item > .file-action-menu { opacity: 1; } }
+.notification-row { @apply relative flex w-full items-start gap-3 pl-5 pr-12 py-4 text-left; }
+.notification-row:hover { background: var(--soft); }
+.notification-row.is-unread { background: var(--page); }
+.notification-row.is-unread:hover { background: var(--soft); }
+.notification-symbol { @apply mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg; background: var(--soft); }
+.notification-symbol .icon { @apply size-4; }
+.notification-symbol .avatar { @apply size-8; }
+.notification-symbol.reviews { background: #f2bd6714; }
+.notification-copy { @apply grid min-w-0 flex-1 gap-1; font-size: 12px; }
+.notification-copy strong { font-size: 13px; }
+.notification-copy > span:not(.notification-label), .notification-copy small { color: var(--muted); }
+.notification-copy > * { overflow-wrap: anywhere; }
+.notification-copy small { font-size: 11px; }
+.notification-label { color: var(--muted); font-size: 10px; font-weight: 600; }
+.reviews + .notification-copy .notification-label { color: #f2bd67; }
+.notification-unread-dot { @apply absolute right-[21px] bottom-[18px] size-1.5 shrink-0 rounded-full; background: var(--ink); }
+.notification-empty { @apply flex min-h-48 flex-col items-center justify-center gap-3 px-6 py-8 text-center; }
+.notification-empty > .icon { @apply size-6; opacity: .6; }
+.notification-empty strong { font-size: 14px; }
+.notification-empty p { @apply max-w-64; font-size: 12px; color: var(--muted); }
+.notification-error { @apply mx-4 mb-3 rounded-lg p-3; background: var(--removed-bg); color: var(--error-ink); font-size: 12px; }
+.notification-footer { @apply flex shrink-0 items-center justify-between gap-3 border-t px-5 py-3; border-color: var(--line); color: var(--muted); font-size: 11px; }
+.notification-footer button { @apply min-h-7 rounded px-1 font-semibold; color: var(--ink); }
+.notification-footer button:hover { text-decoration: underline; }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { compareCode } from '../data/codeDiff.js'
 import { strToU8, zipSync } from 'fflate'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
@@ -6,7 +6,9 @@ import { CodeBlock, CodeEditor } from '../components/Code.jsx'
 import { FileActionMenu, RemoveEntryDialog } from '../components/FileActions.jsx'
 
 function downloadZip(project) {
-  const entries = Object.fromEntries(project.files.map(file => [file.path, strToU8(file.versions[0].content)]))
+  const entries = Object.fromEntries(
+    project.files.map(file => [file.path, strToU8(file.versions[0].content)])
+  )
   const url = URL.createObjectURL(new Blob([zipSync(entries)], { type: 'application/zip' }))
   const link = document.createElement('a')
   link.href = url
@@ -16,8 +18,11 @@ function downloadZip(project) {
 }
 
 function FileTree({ files, selected, openFile, onRemoveFolder }) {
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
+  const visibleFiles = files.filter(file => file.path.toLowerCase().includes(query))
   const paths = Object.create(null)
-  for (const file of files) {
+  for (const file of visibleFiles) {
     let folder = paths
     for (const segment of file.path.split('/').slice(0, -1)) {
       folder[segment] ??= Object.create(null)
@@ -29,28 +34,89 @@ function FileTree({ files, selected, openFile, onRemoveFolder }) {
   function entries(folder, parent = '') {
     return Object.entries(folder).map(([name, entry]) => {
       if (typeof entry === 'string') {
-        return <button key={entry} className="tree-entry" aria-pressed={selected === entry} onClick={() => openFile(entry)}>
-          <Icon name={name.endsWith('.md') ? 'file' : selected === entry ? 'code' : 'code-muted'} />{name}
-        </button>
+        return (
+          <button
+            key={entry}
+            className="tree-entry"
+            title={entry}
+            aria-pressed={selected === entry}
+            onClick={() => openFile(entry)}
+          >
+            <Icon
+              name={name.endsWith('.md') ? 'file' : selected === entry ? 'code' : 'code-muted'}
+            />
+            <span className="tree-entry-name">{name}</span>
+          </button>
+        )
       }
       const path = parent ? parent + '/' + name : name
-      return <div className={onRemoveFolder ? 'tree-branch has-folder-action' : 'tree-branch'} key={path}>
-        <details className="tree-folder" open>
-          <summary title={path}><Icon name="tree-folder" /><span>{name}</span></summary>
-          <div>{entries(entry, path)}</div>
-        </details>
-        {onRemoveFolder && <FileActionMenu label={'Folder actions for ' + path}
-          items={[{ label: 'Delete folder', danger: true, action: () => onRemoveFolder(path) }]} />}
-      </div>
+      return (
+        <div
+          className={onRemoveFolder ? 'tree-branch has-folder-action' : 'tree-branch'}
+          key={path + Boolean(query)}
+        >
+          <details className="tree-folder" open>
+            <summary title={path}>
+              <Icon name="tree-folder" />
+              <span>{name}</span>
+            </summary>
+            <div>{entries(entry, path)}</div>
+          </details>
+          {onRemoveFolder && (
+            <FileActionMenu
+              label={'Folder actions for ' + path}
+              items={[{ label: 'Delete folder', danger: true, action: () => onRemoveFolder(path) }]}
+            />
+          )}
+        </div>
+      )
     })
   }
 
-  return <section className="panel file-tree">
-    <h2 id="project-files-heading">Project files</h2>
-    <div className="file-tree-entries" role="region" aria-labelledby="project-files-heading" tabIndex={0}>
-      {entries(paths)}
-    </div>
-  </section>
+  return (
+    <section className="panel file-tree">
+      <header className="file-tree-heading">
+        <h2 id="project-files-heading">Files</h2>
+        <span>
+          {files.length} {files.length === 1 ? 'file' : 'files'}
+        </span>
+      </header>
+      <div className="file-tree-search">
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          aria-hidden="true"
+        >
+          <circle cx="10.5" cy="10.5" r="6.5" />
+          <path d="m16 16 4 4" />
+        </svg>
+        <input
+          type="search"
+          aria-label="Search project files"
+          placeholder="Find a file…"
+          value={search}
+          onChange={event => setSearch(event.target.value)}
+        />
+      </div>
+      <div
+        className="file-tree-entries"
+        role="region"
+        aria-labelledby="project-files-heading"
+        tabIndex={0}
+      >
+        {entries(paths)}
+        {!visibleFiles.length && (
+          <p className="file-tree-empty" role="status">
+            No files match “{search}”.
+          </p>
+        )}
+      </div>
+    </section>
+  )
 }
 
 export function Files({ project, file, fileOpened, go, openFile, removeFile, removeFolder }) {
@@ -63,7 +129,8 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
   if (project.canDeleteFiles) {
     for (const entry of project.files) {
       const parts = entry.path.split('/').slice(0, -1)
-      for (let depth = 1; depth <= parts.length; depth++) folders.add(parts.slice(0, depth).join('/'))
+      for (let depth = 1; depth <= parts.length; depth++)
+        folders.add(parts.slice(0, depth).join('/'))
     }
   }
 
@@ -78,101 +145,294 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
     if (await removeFolder(target.path)) setFolderToDelete('')
   }
 
-  return <div className={fileOpened ? 'files-page file-opened' : 'files-page'}>
-    <Heading label={<><span className="desktop-copy">Project files</span><span className="mobile-copy">{project.name}</span></>} title="Files" description={<>
-      <span className="desktop-copy">Find the latest code, upload an update, or open version history.</span>
-      <span className="mobile-copy">Find the latest version of a project file.</span>
-    </>}>
-      <Button icon="download" disabled={!file} onClick={() => downloadZip(project)}>Download ZIP</Button>
-      {project.canDraft && file && <Button icon="upload" kind="primary" onClick={() => go('upload')}>Upload files</Button>}
-    </Heading>
-    {file && <div className="mobile-copy mobile-file-list">
-      {folders.size > 0 && <details className="panel folder-management">
-        <summary>Manage folders</summary>
-        <div className="folder-management-actions">
-          <label>Folder to delete<select aria-label="Folder to delete" value={folders.has(folderToDelete) ? folderToDelete : ''} onChange={event => setFolderToDelete(event.target.value)}>
-            <option value="">Choose a folder</option>
-            {[...folders].sort().map(path => <option key={path}>{path}</option>)}
-          </select></label>
-          <FileActionMenu label="Selected folder actions" disabled={!folders.has(folderToDelete)}
-            items={[{ label: 'Delete folder', danger: true, action: () => confirmFolderRemoval(folderToDelete) }]} />
+  return (
+    <div className={fileOpened ? 'files-page file-opened' : 'files-page'}>
+      <Heading
+        label={
+          <>
+            <span className="desktop-copy">Project files</span>
+            <span className="mobile-copy">{project.name}</span>
+          </>
+        }
+        title="Files"
+        description={
+          <>
+            <span className="desktop-copy">
+              Find the latest code, upload an update, or open version history.
+            </span>
+            <span className="mobile-copy">Find the latest version of a project file.</span>
+          </>
+        }
+      >
+        <Button icon="download" disabled={!file} onClick={() => downloadZip(project)}>
+          Download ZIP
+        </Button>
+        {project.canDraft && file && (
+          <Button icon="upload" kind="primary" onClick={() => go('upload')}>
+            Upload files
+          </Button>
+        )}
+      </Heading>
+      {file && (
+        <div className="mobile-copy mobile-file-list">
+          {folders.size > 0 && (
+            <details className="panel folder-management">
+              <summary>Manage folders</summary>
+              <div className="folder-management-actions">
+                <label>
+                  Folder to delete
+                  <select
+                    aria-label="Folder to delete"
+                    value={folders.has(folderToDelete) ? folderToDelete : ''}
+                    onChange={event => setFolderToDelete(event.target.value)}
+                  >
+                    <option value="">Choose a folder</option>
+                    {[...folders].sort().map(path => (
+                      <option key={path}>{path}</option>
+                    ))}
+                  </select>
+                </label>
+                <FileActionMenu
+                  label="Selected folder actions"
+                  disabled={!folders.has(folderToDelete)}
+                  items={[
+                    {
+                      label: 'Delete folder',
+                      danger: true,
+                      action: () => confirmFolderRemoval(folderToDelete),
+                    },
+                  ]}
+                />
+              </div>
+            </details>
+          )}
+          <section className="panel" aria-label="Project files">
+            {project.files.map(entry => (
+              <button
+                className="mobile-file-row"
+                key={entry.path}
+                onClick={() => openFile(entry.path)}
+              >
+                <Icon name="file-button" />
+                <span>
+                  <strong>{entry.name}</strong>
+                  <small>
+                    {entry.path.split('/').slice(0, -1).join('/') || 'Project root'} ·{' '}
+                    {entry.versions[0].author}
+                  </small>
+                </span>
+                <Badge>v{entry.versions[0].number}</Badge>
+              </button>
+            ))}
+          </section>
+          <div className="actions">
+            <Button icon="download" onClick={() => downloadZip(project)}>
+              Download ZIP
+            </Button>
+            {project.canDraft && (
+              <Button kind="primary" icon="upload" onClick={() => go('upload')}>
+                Upload files
+              </Button>
+            )}
+          </div>
         </div>
-      </details>}
-      <section className="panel" aria-label="Project files">
-        {project.files.map(entry => <button className="mobile-file-row" key={entry.path} onClick={() => openFile(entry.path)}>
-          <Icon name="file-button" /><span><strong>{entry.name}</strong>
-            <small>{entry.path.split('/').slice(0, -1).join('/') || 'Project root'} · {entry.versions[0].author}</small></span>
-          <Badge>v{entry.versions[0].number}</Badge>
-        </button>)}
-      </section>
-      <div className="actions"><Button icon="download" onClick={() => downloadZip(project)}>Download ZIP</Button>{project.canDraft && <Button kind="primary" icon="upload" onClick={() => go('upload')}>Upload files</Button>}</div>
-    </div>}
-    {!file ? <section className="panel padded stack-form" role="status">
-      <h2>No files yet</h2>
-      <p className="muted">{project.canDraft ? 'Upload your first file to start tracking versions.' : 'Published files will appear here. You can still open Tasks and Members.'}</p>
-      {project.canDraft && <div><Button kind="primary" icon="upload" onClick={() => go('upload')}>Upload files</Button></div>}
-    </section> :
-      <div className="files-layout">
-        <FileTree files={project.files} selected={file.path} openFile={openFile}
-          onRemoveFolder={project.canDeleteFiles ? confirmFolderRemoval : undefined} />
-        <section className="panel file-view">
-          <div className="file-header"><div><h2>{file.name}</h2><p className="file-path">{file.path}</p></div>
-            <div className="actions"><Badge>Latest · v{version.number}</Badge>{project.canAskAI && <Button icon="spark-button" onClick={() => go('ask-ai', { file: file.path })}>Ask AI</Button>}{project.canDraft && <Button kind="primary" icon="upload" onClick={() => go('upload', { mode: 'version' })}>Upload new version</Button>}</div>
-          </div>
-          <div className="file-tabs">
-            <div className="file-tab-links">
-              <strong>Code</strong><button onClick={() => go('history')}><Icon name="history" />Version history</button>
-              <button className="mobile-copy" onClick={() => go('files')}>All files</button>
+      )}
+      {!file ? (
+        <section className="panel padded stack-form" role="status">
+          <h2>No files yet</h2>
+          <p className="muted">
+            {project.canDraft
+              ? 'Upload your first file to start tracking versions.'
+              : 'Published files will appear here. You can still open Tasks and Members.'}
+          </p>
+          {project.canDraft && (
+            <div>
+              <Button kind="primary" icon="upload" onClick={() => go('upload')}>
+                Upload files
+              </Button>
             </div>
-            {(project.canDraft || project.canDeleteFiles) && <FileActionMenu label="File actions" items={[
-              project.canDraft && { label: 'Edit file', action: () => go('edit-file') },
-              project.canDeleteFiles && { label: 'Remove file', danger: true, action: () => setRemoval({ type: 'file', path: file.path }) },
-            ].filter(Boolean)} />}
-          </div>
-          <CodeBlock content={version.content} path={file.path} changes={changes} side="after" label={file.name + ' code'} />
-          <div className="file-footer">
-            <Avatar name={version.author} photoURL={version.photoURL} /><div className="grow"><strong>{version.author} published v{version.number}</strong><small>{version.date}{version.note ? ` · ${version.note}` : ''}</small></div>
-            {previous && <Button icon="history-button" onClick={() => go('review')}>Compare with v{previous.number}</Button>}
-          </div>
+          )}
         </section>
-      </div>}
-    {removal && project.canDeleteFiles && <RemoveEntryDialog target={removal} remove={removeEntry} dismiss={() => setRemoval(null)} />}
-  </div>
+      ) : (
+        <div className="files-layout">
+          <FileTree
+            files={project.files}
+            selected={file.path}
+            openFile={openFile}
+            onRemoveFolder={project.canDeleteFiles ? confirmFolderRemoval : undefined}
+          />
+          <section className="panel file-view">
+            <div className="file-header">
+              <div>
+                <h2>{file.name}</h2>
+                <p className="file-path">{file.path}</p>
+              </div>
+              <div className="actions">
+                <Badge>Latest · v{version.number}</Badge>
+                {project.canAskAI && (
+                  <Button icon="spark-button" onClick={() => go('ask-ai', { file: file.path })}>
+                    Ask AI
+                  </Button>
+                )}
+                {project.canDraft && (
+                  <Button
+                    kind="primary"
+                    icon="upload"
+                    onClick={() => go('upload', { mode: 'version' })}
+                  >
+                    Upload new version
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="file-tabs">
+              <div className="file-tab-links">
+                <strong>Code</strong>
+                <button onClick={() => go('history')}>
+                  <Icon name="history" />
+                  Version history
+                </button>
+                <button className="mobile-copy" onClick={() => go('files')}>
+                  All files
+                </button>
+              </div>
+              {(project.canDraft || project.canDeleteFiles) && (
+                <FileActionMenu
+                  label="File actions"
+                  items={[
+                    project.canDraft && { label: 'Edit file', action: () => go('edit-file') },
+                    project.canDeleteFiles && {
+                      label: 'Remove file',
+                      danger: true,
+                      action: () => setRemoval({ type: 'file', path: file.path }),
+                    },
+                  ].filter(Boolean)}
+                />
+              )}
+            </div>
+            <CodeBlock
+              content={version.content}
+              path={file.path}
+              changes={changes}
+              side="after"
+              label={file.name + ' code'}
+            />
+            <div className="file-footer">
+              <Avatar name={version.author} photoURL={version.photoURL} />
+              <div className="grow">
+                <strong>
+                  {version.author} published v{version.number}
+                </strong>
+                <small>
+                  {version.date}
+                  {version.note ? ` · ${version.note}` : ''}
+                </small>
+              </div>
+              {previous && (
+                <Button icon="history-button" onClick={() => go('review')}>
+                  Compare with v{previous.number}
+                </Button>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+      {removal && project.canDeleteFiles && (
+        <RemoveEntryDialog target={removal} remove={removeEntry} dismiss={() => setRemoval(null)} />
+      )}
+    </div>
+  )
 }
 
 export function EditFile({ file, go, reviewUpload }) {
-  const version = file.versions[0]
+  // Keep the starting version so incoming updates are reviewed as conflicts.
+  const [version] = useState(file.versions[0])
   const [content, setContent] = useState(version.content)
-  return <>
-    <Heading label="Project files" title="Edit file" description={file.path}>
-      <Button icon="back" onClick={() => go('files')}>Back to files</Button>
-    </Heading>
-    <form className="panel padded stack-form resolution" onSubmit={event => {
-      event.preventDefault()
-      reviewUpload({ name: file.name, path: file.path, base: version.number, content, taskId: version.taskId })
-    }}>
-      <CodeEditor label="File contents" path={file.path} value={content} onChange={setContent} rows={16} />
-      <div className="actions form-actions"><Button onClick={() => go('files')}>Cancel</Button><Button kind="primary" icon="arrow" type="submit" disabled={content === version.content}>Review edit</Button></div>
-    </form>
-  </>
+  return (
+    <>
+      <Heading label="Project files" title="Edit file" description={file.path}>
+        <Button icon="back" onClick={() => go('files')}>
+          Back to files
+        </Button>
+      </Heading>
+      <form
+        className="panel padded stack-form resolution"
+        onSubmit={event => {
+          event.preventDefault()
+          reviewUpload({
+            name: file.name,
+            path: file.path,
+            base: version.number,
+            content,
+            taskId: version.taskId,
+          })
+        }}
+      >
+        <CodeEditor
+          label="File contents"
+          path={file.path}
+          value={content}
+          onChange={setContent}
+          rows={16}
+        />
+        <div className="actions form-actions">
+          <Button onClick={() => go('files')}>Cancel</Button>
+          <Button kind="primary" icon="arrow" type="submit" disabled={content === version.content}>
+            Review edit
+          </Button>
+        </div>
+      </form>
+    </>
+  )
 }
 
 export function History({ file, go, compare }) {
   const previous = file.versions[1]
-  return <>
-    <Heading label="File history" title="Version history" description={`See who changed ${file.name} and compare it with earlier versions.`}>
-      <Button icon="back" onClick={() => go('files')}>Back to files</Button>
-    </Heading>
-    <section className="panel padded">
-      <div className="panel-heading"><div><h2>{file.name}</h2><p className="file-path">{file.path}</p></div><Badge>Latest · v{file.versions[0].number}</Badge></div>
-      {file.versions.map((version, index) => <div key={version.number} className="history-row">
-        <Avatar name={version.author} photoURL={version.photoURL} />
-        <div className="grow"><strong>v{version.number} · {version.author}</strong><small>{version.date} · {version.note}</small></div>
-        {index === 0 && previous && <Button icon="history-button" onClick={() => compare(previous.number)}>Compare with v{previous.number}</Button>}
-        {index > 0 && <button className="text-button" onClick={() => compare(version.number)}>Review v{version.number}</button>}
-      </div>)}
-    </section>
-  </>
+  return (
+    <>
+      <Heading
+        label="File history"
+        title="Version history"
+        description={`See who changed ${file.name} and compare it with earlier versions.`}
+      >
+        <Button icon="back" onClick={() => go('files')}>
+          Back to files
+        </Button>
+      </Heading>
+      <section className="panel padded">
+        <div className="panel-heading">
+          <div>
+            <h2>{file.name}</h2>
+            <p className="file-path">{file.path}</p>
+          </div>
+          <Badge>Latest · v{file.versions[0].number}</Badge>
+        </div>
+        {file.versions.map((version, index) => (
+          <div key={version.number} className="history-row">
+            <Avatar name={version.author} photoURL={version.photoURL} />
+            <div className="grow">
+              <strong>
+                v{version.number} · {version.author}
+              </strong>
+              <small>
+                {version.date} · {version.note}
+              </small>
+            </div>
+            {index === 0 && previous && (
+              <Button icon="history-button" onClick={() => compare(previous.number)}>
+                Compare with v{previous.number}
+              </Button>
+            )}
+            {index > 0 && (
+              <button className="text-button" onClick={() => compare(version.number)}>
+                Review v{version.number}
+              </button>
+            )}
+          </div>
+        ))}
+      </section>
+    </>
+  )
 }
 
 export function Review({ file, before, go, task, openTask, restore, canRestore, canAskAI }) {
@@ -182,30 +442,110 @@ export function Review({ file, before, go, task, openTask, restore, canRestore, 
   const hasCodeChanges = changes.some(change => change.added || change.removed)
   const sample = file.path === 'src/pages/Login.jsx' && before.number === 3 && version.number === 4
 
-  return <>
-    <Heading label="Version review" title="Review changes" description={`Compare versions of ${file.name} and see why the file was updated.`}>
-      <Button icon="back" onClick={() => go('files')}>Back to files</Button>
-    </Heading>
-    <section className="panel review-summary">
-      <div className="panel-heading"><div className="actions"><Icon name="code-card" /><h2>{file.name}</h2><Badge>v{before.number} → v{version.number}</Badge><Badge>Published</Badge></div>{canAskAI && <Button icon="spark-button" kind="compact" onClick={() => go('ask-ai', { file: file.path })}>Explain with AI</Button>}</div>
-      <div className="actions muted"><Avatar name={version.author} photoURL={version.photoURL} />{version.author} · {version.date}{task && <Badge>Task · {task.title}</Badge>}</div>
-    </section>
-    {!hasCodeChanges && <p className="muted" role="status">No code changes between these versions.</p>}
-    <div className={hasCodeChanges ? 'diff-layout published-review has-code-changes' : 'diff-layout published-review'}>
-      <section className="panel diff-panel"><header><strong>Before · v{before.number}</strong><small>Previous version</small></header><CodeBlock content={before.content} path={file.path} changes={changes} side="before" start={sample ? 5 : 1} label="Previous code" /></section>
-      <section className="panel diff-panel"><header><strong>After · v{version.number}</strong><small>Latest published version</small></header><CodeBlock content={version.content} path={file.path} changes={changes} side="after" start={sample ? 5 : 1} label="Latest code" /></section>
-    </div>
-    <div className="review-actions">
-      <div className="actions"><Badge tone="added">+ Added lines</Badge><Badge tone="removed">− Removed lines</Badge></div>
-      <div className="actions">
-        {canRestore && <Button icon="history-button" onClick={() => setConfirm(!confirm)}>Restore v{before.number}</Button>}
-        {task && <Button icon="arrow" kind="primary" onClick={() => openTask(task.id)}>Open linked task</Button>}
+  return (
+    <>
+      <Heading
+        label="Version review"
+        title="Review changes"
+        description={`Compare versions of ${file.name} and see why the file was updated.`}
+      >
+        <Button icon="back" onClick={() => go('files')}>
+          Back to files
+        </Button>
+      </Heading>
+      <section className="panel review-summary">
+        <div className="panel-heading">
+          <div className="actions">
+            <Icon name="code-card" />
+            <h2>{file.name}</h2>
+            <Badge>
+              v{before.number} → v{version.number}
+            </Badge>
+            <Badge>Published</Badge>
+          </div>
+          {canAskAI && (
+            <Button
+              icon="spark-button"
+              kind="compact"
+              onClick={() => go('ask-ai', { file: file.path })}
+            >
+              Explain with AI
+            </Button>
+          )}
+        </div>
+        <div className="actions muted">
+          <Avatar name={version.author} photoURL={version.photoURL} />
+          {version.author} · {version.date}
+          {task && <Badge>Task · {task.title}</Badge>}
+        </div>
+      </section>
+      {!hasCodeChanges && (
+        <p className="muted" role="status">
+          No code changes between these versions.
+        </p>
+      )}
+      <div
+        className={
+          hasCodeChanges
+            ? 'diff-layout published-review has-code-changes'
+            : 'diff-layout published-review'
+        }
+      >
+        <section className="panel diff-panel">
+          <header>
+            <strong>Before · v{before.number}</strong>
+            <small>Previous version</small>
+          </header>
+          <CodeBlock
+            content={before.content}
+            path={file.path}
+            changes={changes}
+            side="before"
+            start={sample ? 5 : 1}
+            label="Previous code"
+          />
+        </section>
+        <section className="panel diff-panel">
+          <header>
+            <strong>After · v{version.number}</strong>
+            <small>Latest published version</small>
+          </header>
+          <CodeBlock
+            content={version.content}
+            path={file.path}
+            changes={changes}
+            side="after"
+            start={sample ? 5 : 1}
+            label="Latest code"
+          />
+        </section>
       </div>
-    </div>
-    {confirm && canRestore && <div className="panel padded confirmation">
-      <p>Publish the contents of v{before.number} as a new version?</p>
-      <Button kind="primary" onClick={() => restore(before)}>Restore and publish</Button>
-    </div>}
-  </>
+      <div className="review-actions">
+        <div className="actions">
+          <Badge tone="added">+ Added lines</Badge>
+          <Badge tone="removed">− Removed lines</Badge>
+        </div>
+        <div className="actions">
+          {canRestore && (
+            <Button icon="history-button" onClick={() => setConfirm(!confirm)}>
+              Restore v{before.number}
+            </Button>
+          )}
+          {task && (
+            <Button icon="arrow" kind="primary" onClick={() => openTask(task.id)}>
+              Open linked task
+            </Button>
+          )}
+        </div>
+      </div>
+      {confirm && canRestore && (
+        <div className="panel padded confirmation">
+          <p>Publish the contents of v{before.number} as a new version?</p>
+          <Button kind="primary" onClick={() => restore(before)}>
+            Restore and publish
+          </Button>
+        </div>
+      )}
+    </>
+  )
 }
-

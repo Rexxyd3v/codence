@@ -3,16 +3,36 @@ import Editor from 'react-simple-code-editor'
 import { Prism, useTokenize } from 'prism-react-renderer'
 
 const languages = {
-  c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp',
-  js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'jsx',
-  ts: 'typescript', tsx: 'tsx', json: 'json',
-  html: 'markup', xml: 'markup', svg: 'markup', css: 'css',
-  py: 'python', go: 'go', rs: 'rust', swift: 'swift', kt: 'kotlin',
-  sql: 'sql', yaml: 'yaml', yml: 'yaml', md: 'markdown',
+  c: 'c',
+  h: 'c',
+  cc: 'cpp',
+  cpp: 'cpp',
+  cxx: 'cpp',
+  hpp: 'cpp',
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  jsx: 'jsx',
+  ts: 'typescript',
+  tsx: 'tsx',
+  json: 'json',
+  html: 'markup',
+  xml: 'markup',
+  svg: 'markup',
+  css: 'css',
+  py: 'python',
+  go: 'go',
+  rs: 'rust',
+  swift: 'swift',
+  kt: 'kotlin',
+  sql: 'sql',
+  yaml: 'yaml',
+  yml: 'yaml',
+  md: 'markdown',
 }
 
 function useCodeLines(content, path) {
-  const extension = path?.match(/\.([^.\/]+)$/)?.[1].toLowerCase()
+  const extension = path?.match(/\.([^./]+)$/)?.[1].toLowerCase()
   const language = Object.hasOwn(languages, extension) ? languages[extension] : 'plain'
   return useTokenize({ prism: Prism, code: content, grammar: Prism.languages[language], language })
 }
@@ -21,20 +41,27 @@ function CodeTokens({ line }) {
   return line.map((token, index) => {
     if (token.empty) return null
     if (token.types.length === 1 && token.types[0] === 'plain') return token.content
-    return <span key={index} className={`token ${token.types.join(' ')}`}>{token.content}</span>
+    return (
+      <span key={index} className={`token ${token.types.join(' ')}`}>
+        {token.content}
+      </span>
+    )
   })
 }
 
 export function HighlightedText({ content, path }) {
   const lines = useCodeLines(content, path)
-  return lines.map((line, index) => <React.Fragment key={index}>
-    {index > 0 && '\n'}<CodeTokens line={line} />
-  </React.Fragment>)
+  return lines.map((line, index) => (
+    <React.Fragment key={index}>
+      {index > 0 && '\n'}
+      <CodeTokens line={line} />
+    </React.Fragment>
+  ))
 }
 
 function getDiffTones(changes, side) {
   if (!changes) return []
-  const visible = changes.filter(change => side === 'before' ? !change.added : !change.removed)
+  const visible = changes.filter(change => (side === 'before' ? !change.added : !change.removed))
   return visible.flatMap(change => {
     const tone = change.added ? 'added' : change.removed ? 'removed' : ''
     return Array(change.count).fill(tone)
@@ -45,37 +72,52 @@ export function CodeBlock({ content, path, changes, side, start = 1, label }) {
   const lines = useCodeLines(content, path)
   const tones = getDiffTones(changes, side)
 
-  return <div className="code-block" role="region" aria-label={label} tabIndex={0}>
-    {lines.slice(start - 1).map((line, index) => {
-      const lineNumber = index + start
-      const tone = tones[lineNumber - 1]
-      return <div className={`code-line ${tone || ''}`} key={lineNumber}>
-        <span className="line-number">{lineNumber}</span>
-        <span className="diff-mark">{tone === 'added' ? '+' : tone === 'removed' ? '−' : ''}</span>
-        <code><CodeTokens line={line} /></code>
-      </div>
-    })}
-  </div>
+  return (
+    <div className="code-block" role="region" aria-label={label} tabIndex={0}>
+      {lines.slice(start - 1).map((line, index) => {
+        const lineNumber = index + start
+        const tone = tones[lineNumber - 1]
+        return (
+          <div className={`code-line ${tone || ''}`} key={lineNumber}>
+            <span className="line-number">{lineNumber}</span>
+            <span className="diff-mark">
+              {tone === 'added' ? '+' : tone === 'removed' ? '−' : ''}
+            </span>
+            <code>
+              <CodeTokens line={line} />
+            </code>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 export function CodeEditor({ label, path, value, onChange, rows }) {
   const id = useId()
 
-  return <div className="code-field">
-    <label htmlFor={id}>{label}</label>
-    <div className="code-editor-scroll">
-      <Editor
-        className="code-editor"
-        textareaId={id}
-        textareaClassName="code-input"
-        preClassName="code-highlight"
-        value={value}
-        onValueChange={onChange}
-        highlight={content => <><HighlightedText content={content} path={path} /><br /></>}
-        padding={12}
-        style={{ '--editor-rows': rows }}
-        ignoreTabKey
-      />
+  return (
+    <div className="code-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="code-editor-scroll">
+        <Editor
+          className="code-editor"
+          textareaId={id}
+          textareaClassName="code-input"
+          preClassName="code-highlight"
+          value={value}
+          onValueChange={onChange}
+          highlight={content => (
+            <>
+              <HighlightedText content={content} path={path} />
+              <br />
+            </>
+          )}
+          padding={12}
+          style={{ '--editor-rows': rows }}
+          ignoreTabKey
+        />
+      </div>
     </div>
-  </div>
+  )
 }

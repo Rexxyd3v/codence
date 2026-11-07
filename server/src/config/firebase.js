@@ -8,8 +8,14 @@ export function googlePhotoURL(value) {
   if (typeof value !== 'string' || value.length > 2048) return null
   try {
     const url = new URL(value)
-    if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-      (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com'))) return url.href
+    if (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com'))
+    )
+      return url.href
   } catch {
     return null
   }
@@ -22,7 +28,8 @@ export function firebaseAdmin() {
   if (!projectId) fail(503, 'Configure Firebase Admin in server/.env.')
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL
   const privateKey = process.env.FIREBASE_PRIVATE_KEY
-  if (Boolean(clientEmail) !== Boolean(privateKey)) fail(503, 'Set both Firebase service account values.')
+  if (Boolean(clientEmail) !== Boolean(privateKey))
+    fail(503, 'Set both Firebase service account values.')
   const credential = clientEmail
     ? cert({ projectId, clientEmail, privateKey: privateKey.replace(/\\n/g, '\n') })
     : applicationDefault()

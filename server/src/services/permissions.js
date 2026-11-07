@@ -1,8 +1,14 @@
 import { fail } from './validation.js'
 
 export const permissions = [
-  'tasks.updateAssigned', 'tasks.manage', 'tasks.delete',
-  'files.draft', 'files.publish', 'files.restore', 'files.delete', 'ai.ask',
+  'tasks.updateAssigned',
+  'tasks.manage',
+  'tasks.delete',
+  'files.draft',
+  'files.publish',
+  'files.restore',
+  'files.delete',
+  'ai.ask',
 ]
 export const defaultEditorPermissions = ['tasks.updateAssigned', 'files.draft']
 

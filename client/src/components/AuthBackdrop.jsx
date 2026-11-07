@@ -1,20 +1,19 @@
-import React from 'react'
-
 const symbols = '01{}[]<>/;:=+abcdef'
 
 // Fixed values keep the pattern steady when the sign-in form updates.
 const streams = Array.from({ length: 30 }, (_, column) => {
-  const length = 12 + (column * 7) % 17
-  const characters = Array.from({ length }, (_, row) => (
-    symbols[(column * 13 + row * 7 + row * row) % symbols.length]
-  ))
+  const length = 12 + ((column * 7) % 17)
+  const characters = Array.from(
+    { length },
+    (_, row) => symbols[(column * 13 + row * 7 + row * row) % symbols.length]
+  )
 
   return {
     text: characters.join('\n'),
     head: symbols[column % symbols.length],
-    duration: 16 + (column * 7) % 19,
+    duration: 16 + ((column * 7) % 19),
     delay: -((column * 11) % 31),
-    opacity: .55 + (column % 4) * .15,
+    opacity: 0.55 + (column % 4) * 0.15,
   }
 })
 
@@ -23,7 +22,7 @@ function CodeStream({ stream, index }) {
     <div
       className="auth-matrix-column"
       style={{
-        left: `${(index + .5) / streams.length * 100}%`,
+        left: `${((index + 0.5) / streams.length) * 100}%`,
         opacity: stream.opacity,
         '--fall-duration': `${stream.duration}s`,
         '--fall-delay': `${stream.delay}s`,

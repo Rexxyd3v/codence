@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { auth, authMessage, watchAccount } from '../services/firebase.js'
 import { request } from '../services/api.js'
 
@@ -8,7 +8,7 @@ export function useAccount() {
   const [loading, setLoading] = useState(Boolean(auth))
   const [error, setError] = useState('')
 
-  async function refresh(current = auth?.currentUser, forceToken = false) {
+  const refresh = useCallback(async (current = auth?.currentUser, forceToken = false) => {
     if (!current) return
     setError('')
     try {
@@ -17,14 +17,19 @@ export function useAccount() {
         await current.getIdToken(true)
       }
       const next = await request('/me', { account: current })
-      const googleProfile = current.providerData.find(provider => provider.providerId === 'google.com')
+      const googleProfile = current.providerData.find(
+        provider => provider.providerId === 'google.com'
+      )
       if (auth.currentUser?.uid === current.uid) {
-        setProfile({ ...next, photoURL: googleProfile?.photoURL || current.photoURL || next.photoURL })
+        setProfile({
+          ...next,
+          photoURL: googleProfile?.photoURL || current.photoURL || next.photoURL,
+        })
       }
     } catch (error) {
       if (auth.currentUser?.uid === current.uid) setError(authMessage(error))
     }
-  }
+  }, [])
 
   useEffect(() => {
     if (!auth) return
@@ -38,7 +43,7 @@ export function useAccount() {
       }
       setLoading(false)
     })
-  }, [])
+  }, [refresh])
 
   return { account, profile, loading, error, refresh }
 }

@@ -8,7 +8,8 @@ export const statuses = ['To do', 'In progress', 'For review', 'Done']
 
 export function memberRole(project, identity, required = 'Viewer') {
   const member = projectMember(project, identity)
-  if (roles.indexOf(member.role) > roles.indexOf(required)) fail(403, 'Your project role cannot perform this action.')
+  if (roles.indexOf(member.role) > roles.indexOf(required))
+    fail(403, 'Your project role cannot perform this action.')
   return member.role
 }
 
@@ -19,13 +20,24 @@ export function publicProject(project, identity) {
     ...data,
     access: effectivePermissions(member),
     members: data.members.map(({ permissions, ...entry }) =>
-      member.role === 'Owner' ? { ...entry, permissions } : entry),
-    drafts: data.drafts.filter(draft =>
-      (can(member, 'files.draft') && draft.authorId === identity.id) ||
-      (can(member, 'files.publish') && draft.submissionId)),
-    invites: member.role === 'Owner'
-      ? invites.map(({ id, email, role, expiresAt, accepted, permissions }) => ({ id, email, role, expiresAt, accepted, permissions }))
-      : [],
+      member.role === 'Owner' ? { ...entry, permissions } : entry
+    ),
+    drafts: data.drafts.filter(
+      draft =>
+        (can(member, 'files.draft') && draft.authorId === identity.id) ||
+        (can(member, 'files.publish') && draft.submissionId)
+    ),
+    invites:
+      member.role === 'Owner'
+        ? invites.map(({ id, email, role, expiresAt, accepted, permissions }) => ({
+            id,
+            email,
+            role,
+            expiresAt,
+            accepted,
+            permissions,
+          }))
+        : [],
   }
 }
 
@@ -38,29 +50,51 @@ export function projectFields(body) {
 
 export function createProject(body, identity) {
   return {
-    id: randomUUID(), ...projectFields(body), members: [{ ...identity, role: 'Owner' }],
-    files: [], drafts: [], invites: [], tasks: [], activity: [], nextTaskNumber: 1, nextVersionByPath: {}, revision: 0,
+    id: randomUUID(),
+    ...projectFields(body),
+    members: [{ ...identity, role: 'Owner' }],
+    files: [],
+    drafts: [],
+    invites: [],
+    tasks: [],
+    activity: [],
+    nextTaskNumber: 1,
+    nextVersionByPath: {},
+    revision: 0,
   }
 }
 
 export function filePath(value) {
   const path = field(value, 'File path', 240)
-  const invalid = path.split('/').some(part => !part || part === '.' || part === '..' ||
-    /[\\:*?"<>|\u0000-\u001f]/.test(part) || /[ .]$/.test(part) ||
-    /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part) || part.toLowerCase() === '__proto__')
+  const invalid = path.split('/').some(
+    part =>
+      !part ||
+      part === '.' ||
+      part === '..' ||
+      // eslint-disable-next-line no-control-regex -- Control characters are invalid in file paths.
+      /[\\:*?"<>|\u0000-\u001f]/.test(part) ||
+      /[ .]$/.test(part) ||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part) ||
+      part.toLowerCase() === '__proto__'
+  )
   if (invalid) fail(400, 'Use a safe relative file path.')
   return path
 }
 
 export function codeContent(value) {
-  if (typeof value !== 'string' || value.includes('\0') || Buffer.byteLength(value) > uploadLimits.fileBytes) {
+  if (
+    typeof value !== 'string' ||
+    value.includes('\0') ||
+    Buffer.byteLength(value) > uploadLimits.fileBytes
+  ) {
     fail(400, 'Use a text file up to 1 MB.')
   }
   return value
 }
 
 export function taskLink(project, value) {
-  if (value && !project.tasks.some(task => task.id === value)) fail(400, 'Choose a task in this project.')
+  if (value && !project.tasks.some(task => task.id === value))
+    fail(400, 'Choose a task in this project.')
   return value || ''
 }
 
@@ -72,7 +106,9 @@ export function writeTask(project, body, id) {
   const task = {
     title: field(body.title, 'Task name', 100),
     description: field(body.description, 'Description', 300, false),
-    status: body.status, assigneeId, assignee: member?.name || '',
+    status: body.status,
+    assigneeId,
+    assignee: member?.name || '',
   }
   if (id) {
     const index = project.tasks.findIndex(entry => entry.id === id)
@@ -86,11 +122,15 @@ export function writeTask(project, body, id) {
 
 export function draftFields(project, body, identity) {
   const base = body?.base
-  if (base !== null && (!Number.isSafeInteger(base) || base < 1)) fail(400, 'Choose a valid base version.')
+  if (base !== null && (!Number.isSafeInteger(base) || base < 1))
+    fail(400, 'Choose a valid base version.')
   return {
     id: body.id ? field(body.id, 'Draft ID', 64) : randomUUID(),
-    path: filePath(body.path), base, content: codeContent(body.content),
-    taskId: taskLink(project, body.taskId), note: field(body.note, 'Version note', 300, false),
+    path: filePath(body.path),
+    base,
+    content: codeContent(body.content),
+    taskId: taskLink(project, body.taskId),
+    note: field(body.note, 'Version note', 300, false),
     authorId: identity.id,
   }
 }
@@ -98,7 +138,8 @@ export function draftFields(project, body, identity) {
 export function saveDraft(project, draft) {
   const index = project.drafts.findIndex(entry => entry.id === draft.id)
   if (index < 0) {
-    if (project.drafts.length >= uploadLimits.projectDrafts) fail(409, 'This project has reached its 250-draft limit.')
+    if (project.drafts.length >= uploadLimits.projectDrafts)
+      fail(409, 'This project has reached its 250-draft limit.')
     project.drafts.push(draft)
   } else {
     if (project.drafts[index].authorId !== draft.authorId) fail(404, 'Draft not found.')
@@ -106,35 +147,74 @@ export function saveDraft(project, draft) {
   }
 }
 
-export function publishVersion(project, draft, identity, actor = identity, action = 'files.publish') {
+export function publishVersion(
+  project,
+  draft,
+  identity,
+  actor = identity,
+  action = 'files.publish'
+) {
   const pathKey = draft.path.toLowerCase()
   const file = project.files.find(entry => entry.path.toLowerCase() === pathKey)
-  const receipt = file?.versions.find(version => version.requestId === draft.id && version.authorId === identity.id)
+  const receipt = file?.versions.find(
+    version => version.requestId === draft.id && version.authorId === identity.id
+  )
   if (receipt) return { published: file.path }
-  if (file && file.path !== draft.path) fail(409, 'A file already uses this path with different capitalization.')
+  if (file && file.path !== draft.path)
+    fail(409, 'A file already uses this path with different capitalization.')
   if ((file?.versions[0].number ?? null) !== draft.base) {
     saveDraft(project, { ...draft, submissionId: null })
     return { conflict: true, draftId: draft.id }
   }
-  if (!file && project.files.some(entry => {
-    const other = entry.path.toLowerCase()
-    return other.startsWith(pathKey + '/') || pathKey.startsWith(other + '/')
-  })) fail(409, 'A file or folder already uses this path.')
-  if (!file && project.files.length >= uploadLimits.projectFiles) fail(409, 'This project has reached its 500-file limit.')
+  if (
+    !file &&
+    project.files.some(entry => {
+      const other = entry.path.toLowerCase()
+      return other.startsWith(pathKey + '/') || pathKey.startsWith(other + '/')
+    })
+  )
+    fail(409, 'A file or folder already uses this path.')
+  if (!file && project.files.length >= uploadLimits.projectFiles)
+    fail(409, 'This project has reached its 500-file limit.')
   if (file?.versions.length >= 50) fail(409, 'This file has reached its version limit.')
-  if (project.drafts.some(entry => entry.id === draft.id && entry.authorId !== identity.id)) fail(404, 'Draft not found.')
-  const previousNumber = Object.hasOwn(project.nextVersionByPath || {}, pathKey) ? project.nextVersionByPath[pathKey] : 1
+  if (project.drafts.some(entry => entry.id === draft.id && entry.authorId !== identity.id))
+    fail(404, 'Draft not found.')
+  const previousNumber = Object.hasOwn(project.nextVersionByPath || {}, pathKey)
+    ? project.nextVersionByPath[pathKey]
+    : 1
   const number = file ? file.versions[0].number + 1 : previousNumber
   const date = new Date().toISOString()
-  const note = draft.note || project.tasks.find(task => task.id === draft.taskId)?.title || 'File update'
+  const note =
+    draft.note || project.tasks.find(task => task.id === draft.taskId)?.title || 'File update'
   const version = {
-    number, content: draft.content, author: identity.name, authorId: identity.id,
-    photoURL: identity.photoURL || project.members.find(member => member.id === identity.id)?.photoURL || null,
-    date, taskId: draft.taskId, note, requestId: draft.id,
+    number,
+    content: draft.content,
+    author: identity.name,
+    authorId: identity.id,
+    photoURL:
+      identity.photoURL ||
+      project.members.find(member => member.id === identity.id)?.photoURL ||
+      null,
+    date,
+    taskId: draft.taskId,
+    note,
+    requestId: draft.id,
   }
   if (file) file.versions.unshift(version)
-  else project.files.push({ path: draft.path, name: draft.path.split('/').at(-1), versions: [version] })
-  project.activity.unshift({ path: draft.path, author: identity.name, photoURL: version.photoURL, date, note, action: 'published v' + number })
+  else
+    project.files.push({
+      path: draft.path,
+      name: draft.path.split('/').at(-1),
+      versions: [version],
+    })
+  project.activity.unshift({
+    path: draft.path,
+    author: identity.name,
+    photoURL: version.photoURL,
+    date,
+    note,
+    action: 'published v' + number,
+  })
   project.activity = project.activity.slice(0, 60)
   project.drafts = project.drafts.filter(entry => entry.id !== draft.id)
   recordAudit(project, actor, action, draft.path, { version: number, authorId: identity.id })
@@ -142,7 +222,9 @@ export function publishVersion(project, draft, identity, actor = identity, actio
 }
 
 export function checkProjectSize(project) {
-  const storedProject = JSON.stringify(project, (key, value) => key === 'photoURL' ? undefined : value)
+  const storedProject = JSON.stringify(project, (key, value) =>
+    key === 'photoURL' ? undefined : value
+  )
   if (Buffer.byteLength(storedProject) > uploadLimits.projectBytes) {
     fail(409, 'This project reached its 25 MB storage limit, including versions and drafts.')
   }

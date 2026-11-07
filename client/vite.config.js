@@ -17,7 +17,8 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes('/node_modules/firebase/') || id.includes('/node_modules/@firebase/')) return 'firebase'
+            if (id.includes('/node_modules/firebase/') || id.includes('/node_modules/@firebase/'))
+              return 'firebase'
             if (id.includes('/node_modules/react-markdown/')) return 'markdown'
           },
         },

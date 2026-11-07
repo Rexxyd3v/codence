@@ -18,6 +18,7 @@ export function emailAddress(value) {
 
 export function usernameValue(value) {
   const username = field(value, 'Username', 30).toLowerCase()
-  if (!/^[a-z0-9_]{3,30}$/.test(username)) fail(400, 'Use 3–30 letters, numbers, or underscores for the username.')
+  if (!/^[a-z0-9_]{3,30}$/.test(username))
+    fail(400, 'Use 3–30 letters, numbers, or underscores for the username.')
   return username
 }
