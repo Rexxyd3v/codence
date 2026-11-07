@@ -6,6 +6,7 @@ import {
   draftFields,
   filePath,
   hashInvite,
+  linkTaskFiles,
   memberRole,
   projectFields,
   publicProject,
@@ -35,7 +36,7 @@ export function projectRoutes(store, authenticate) {
     if (request.method === 'POST') {
       if (/^\/[^/]+\/(files|drafts)\/batch\/?$/i.test(request.path))
         return parseFolder(request, response, next)
-      if (/^\/[^/]+\/(publish|drafts(?:\/submit)?)\/?$/i.test(request.path))
+      if (/^\/[^/]+\/(tasks|publish|drafts(?:\/submit)?)\/?$/i.test(request.path))
         return parseFile(request, response, next)
     }
     return parseMetadata(request, response, next)
@@ -104,7 +105,34 @@ export function projectRoutes(store, authenticate) {
 
   router.post(
     '/projects/:id/tasks',
-    mutate('tasks.manage', (project, request) => writeTask(project, request.body))
+    mutate('tasks.manage', (project, request) => {
+      writeTask(project, request.body)
+      const task = project.tasks.at(-1)
+      const paths = request.body?.linkedPaths ?? []
+      if (!Array.isArray(paths)) fail(400, 'Choose valid project files.')
+      if (paths.length) linkTaskFiles(project, task.id, paths)
+      let submittedUpload = false
+      if (request.body?.upload) {
+        const member = requirePermission(project, request.identity, 'files.draft')
+        const upload = request.body.upload
+        const draft = draftFields(
+          project,
+          { path: upload.path, base: upload.base, content: upload.content, taskId: task.id },
+          request.identity
+        )
+        const latest = project.files.find(file => file.path === draft.path)?.versions[0]
+        if ((latest?.number ?? null) !== draft.base)
+          fail(409, 'The file changed. Choose the latest version before creating this task.')
+        if (can(member, 'files.publish')) publishVersion(project, draft, request.identity)
+        else {
+          draft.submissionId = randomUUID()
+          saveDraft(project, draft)
+          recordAudit(project, request.identity, 'drafts.submit', draft.path, { draftId: draft.id })
+          submittedUpload = true
+        }
+      }
+      return { taskId: task.id, submittedUpload }
+    })
   )
   router.patch(
     '/projects/:id/tasks/:task',
@@ -127,11 +155,30 @@ export function projectRoutes(store, authenticate) {
       const id = request.params.task
       if (!project.tasks.some(task => task.id === id)) fail(404, 'Task not found.')
       project.tasks = project.tasks.filter(task => task.id !== id)
+      project.taskFileLinks = (project.taskFileLinks || []).filter(link => link.taskId !== id)
       for (const file of project.files)
         for (const version of file.versions) if (version.taskId === id) version.taskId = ''
       for (const draft of project.drafts)
         if (draft.taskId === id) Object.assign(draft, { taskId: '', submissionId: null })
       recordAudit(project, request.identity, 'tasks.delete', id)
+    })
+  )
+
+  router.post(
+    '/projects/:id/tasks/:task/files',
+    mutate(null, (project, request) => {
+      const member = projectMember(project, request.identity)
+      const task = project.tasks.find(task => task.id === request.params.task)
+      if (!task) fail(404, 'Task not found.')
+      if (
+        !can(member, 'tasks.manage') &&
+        !(can(member, 'tasks.updateAssigned') && task.assigneeId === request.identity.id)
+      )
+        fail(403, 'You can only link files to tasks you can update.')
+      linkTaskFiles(project, task.id, request.body?.paths)
+      recordAudit(project, request.identity, 'tasks.linkFiles', task.id, {
+        paths: request.body.paths,
+      })
     })
   )
 
@@ -280,6 +327,7 @@ export function projectRoutes(store, authenticate) {
       project.nextVersionByPath ||= {}
       project.nextVersionByPath[path.toLowerCase()] = file.versions[0].number + 1
       project.files = project.files.filter(entry => entry.path !== path)
+      project.taskFileLinks = (project.taskFileLinks || []).filter(link => link.path !== path)
       project.activity = project.activity.filter(entry => entry.path !== path)
       project.drafts = project.drafts.filter(entry => entry.path !== path)
       recordAudit(project, request.identity, 'files.delete', path)
@@ -303,6 +351,9 @@ export function projectRoutes(store, authenticate) {
         project.nextVersionByPath[file.path.toLowerCase()] = file.versions[0].number + 1
       }
       project.files = project.files.filter(file => !file.path.startsWith(prefix))
+      project.taskFileLinks = (project.taskFileLinks || []).filter(
+        link => !link.path.startsWith(prefix)
+      )
       project.activity = project.activity.filter(entry => !entry.path.startsWith(prefix))
       project.drafts = project.drafts.filter(draft => !draft.path.startsWith(prefix))
       recordAudit(project, request.identity, 'folders.delete', path, { files: files.length })

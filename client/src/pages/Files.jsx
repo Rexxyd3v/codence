@@ -124,7 +124,6 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
   const [folderToDelete, setFolderToDelete] = useState('')
   const version = file?.versions[0]
   const previous = file?.versions[1]
-  const changes = previous && compareCode(previous.content, version.content)
   const folders = new Set()
   if (project.canDeleteFiles) {
     for (const entry of project.files) {
@@ -313,8 +312,6 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
             <CodeBlock
               content={version.content}
               path={file.path}
-              changes={changes}
-              side="after"
               label={file.name + ' code'}
             />
             <div className="file-footer">

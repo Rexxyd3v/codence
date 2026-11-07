@@ -14,6 +14,9 @@ import { demoMode, logout, verifyEmail } from './services/firebase.js'
 import { useAccount } from './hooks/useAccount.js'
 import { useProjectSync } from './hooks/useProjectSync.js'
 import { Account, JoinProject } from './pages/Account.jsx'
+import Settings from './pages/Settings.jsx'
+import WorkspaceLoading from './components/WorkspaceLoading.jsx'
+import { addTaskFileLinks } from './data/taskFiles.js'
 import { Button, OperationBusy, Spinner } from './components/ui.jsx'
 
 const emptyProject = {
@@ -50,9 +53,13 @@ export default function App() {
   const [demoUser, setUser] = useStoredState('codence-user', null)
   const [demoProjects, setProjects] = useStoredState('codence-projects', starterProjects)
   const [demoProjectId, setProjectId] = useStoredState('codence-project', starterProjects[0].id)
+  const [demoNextProjectId, setNextProjectId] = useStoredState('codence-next-project-id', 1)
   const [demoProvider, setProvider] = useStoredState('codence-provider', providers[0])
+  const [savedTheme, setTheme] = useStoredState('codence-theme', 'dark')
   const session = useAccount()
   const user = demoMode ? demoUser : session.profile
+  const theme = savedTheme === 'light' ? 'light' : 'dark'
+  const displayedTheme = user ? theme : 'dark'
   const [liveProjects, setLiveProjects] = useState([])
   const [liveProjectId, setLiveProjectId] = useState('')
   const [liveProvider, setLiveProvider] = useState('gemini')
@@ -136,6 +143,10 @@ export default function App() {
   if (user && page === 'ai-edit' && !suggestion) page = 'ask-ai'
 
   useEffect(() => {
+    document.documentElement.dataset.theme = displayedTheme
+  }, [displayedTheme])
+
+  useEffect(() => {
     function navigate() {
       setRoute(readRoute())
       setNotice('')
@@ -175,12 +186,17 @@ export default function App() {
       try {
         const list = await request('/projects', { account: session.account })
         const first =
-          list.find(entry => entry.id === localStorage.getItem('codence-live-project')) || list[0]
+          list.find(
+            entry =>
+              entry.id === localStorage.getItem('codence-live-project') ||
+              entry.legacyId === localStorage.getItem('codence-live-project')
+          ) || list[0]
         if (first) {
           const detail = await request('/projects/' + first.id, { account: session.account })
           if (!cancelled) {
             setLiveProjects(list.map(entry => (entry.id === detail.id ? detail : entry)))
             setLiveProjectId(detail.id)
+            localStorage.setItem('codence-live-project', detail.id)
           }
         } else if (!cancelled) setLiveProjects([])
         if (!cancelled) setLiveProvider(user.provider || 'gemini')
@@ -227,10 +243,18 @@ export default function App() {
   }
 
   const rememberProject = useCallback(next => {
+    if (next.legacyId) {
+      setLiveProjectId(current => (current === next.legacyId ? next.id : current))
+      if (localStorage.getItem('codence-live-project') === next.legacyId)
+        localStorage.setItem('codence-live-project', next.id)
+    }
     setLiveProjects(current =>
-      current.some(entry => entry.id === next.id)
+      current.some(entry => entry.id === next.id || entry.id === next.legacyId)
         ? current.map(entry =>
-            entry.id === next.id && (next.revision || 0) >= (entry.revision || 0) ? next : entry
+            (entry.id === next.id || entry.id === next.legacyId) &&
+            (next.revision || 0) >= (entry.revision || 0)
+              ? next
+              : entry
           )
         : [...current, next]
     )
@@ -310,8 +334,8 @@ export default function App() {
       const detail = await perform(() => api('/projects/' + id), 'Opening project…')
       if (!detail) return
       rememberProject(detail)
-      setLiveProjectId(id)
-      localStorage.setItem('codence-live-project', id)
+      setLiveProjectId(detail.id)
+      localStorage.setItem('codence-live-project', detail.id)
     }
     setSelectedPath('')
     setPending(null)
@@ -334,14 +358,21 @@ export default function App() {
       }
       return
     }
-    const id = crypto.randomUUID()
+    const id = String(
+      Math.max(
+        Number(demoNextProjectId) || 1,
+        ...projects.map(project => (Number(project.id) || 0) + 1)
+      )
+    )
     if (
       saveProjects([
         ...projects,
         { id, name, description, members: [user], tasks: [], files: [], activity: [] },
       ])
-    )
+    ) {
+      setNextProjectId(Number(id) + 1)
       selectProject(id)
+    }
   }
 
   function openFile(path, pageName = 'files') {
@@ -357,24 +388,75 @@ export default function App() {
     if (!demoMode) {
       const path = taskData.id ? '/tasks/' + encodeURIComponent(taskData.id) : '/tasks'
       const body = project.canManageTasks ? taskData : { status: taskData.status }
-      if (
-        await perform(
-          () => changeProject(path, taskData.id ? 'PATCH' : 'POST', body),
-          'Saving task…'
-        )
+      const result = await perform(
+        () => changeProject(path, taskData.id ? 'PATCH' : 'POST', body),
+        'Saving task…'
       )
-        go('tasks')
+      if (result) {
+        if (!taskData.id && (taskData.linkedPaths?.length || taskData.upload))
+          go('task-details', { task: result.taskId })
+        else go('tasks')
+      }
       return
     }
     const nextNumber =
       project.nextTaskNumber ||
       Math.max(0, ...project.tasks.map(entry => Number(entry.id.split('-')[1]))) + 1
     const id = taskData.id || 'SP-' + String(nextNumber).padStart(2, '0')
+    const { linkedPaths = [], upload, ...fields } = taskData
     const tasks = taskData.id
-      ? project.tasks.map(entry => (entry.id === id ? taskData : entry))
-      : [...project.tasks, { ...taskData, id }]
-    if (updateProject({ tasks, nextTaskNumber: taskData.id ? nextNumber : nextNumber + 1 }))
-      go('tasks')
+      ? project.tasks.map(entry => (entry.id === id ? fields : entry))
+      : [...project.tasks, { ...fields, id }]
+    let taskFileLinks = addTaskFileLinks(project.taskFileLinks, id, linkedPaths)
+    let files = project.files
+    let activity = project.activity
+    if (upload) {
+      const current = files.find(file => file.path === upload.path)
+      if ((current?.versions[0]?.number ?? null) !== upload.base) {
+        setNotice('The file changed. Choose its latest version before creating this task.')
+        return
+      }
+      const version = {
+        number: (current?.versions[0]?.number || 0) + 1,
+        content: upload.content,
+        author: user.name,
+        date: publicationDate(),
+        taskId: id,
+        note: fields.title,
+      }
+      files = current
+        ? files.map(file =>
+            file.path === upload.path ? { ...file, versions: [version, ...file.versions] } : file
+          )
+        : [
+            ...files,
+            { path: upload.path, name: upload.path.split('/').at(-1), versions: [version] },
+          ]
+      for (const linkedTask of new Set([current?.versions[0]?.taskId, id].filter(Boolean)))
+        taskFileLinks = addTaskFileLinks(taskFileLinks, linkedTask, [upload.path])
+      activity = [
+        {
+          path: upload.path,
+          author: user.name,
+          date: version.date,
+          note: fields.title,
+          action: 'published v' + version.number,
+        },
+        ...activity,
+      ].slice(0, 60)
+    }
+    if (
+      updateProject({
+        tasks,
+        files,
+        activity,
+        taskFileLinks,
+        nextTaskNumber: taskData.id ? nextNumber : nextNumber + 1,
+      })
+    ) {
+      if (!taskData.id && (linkedPaths.length || upload)) go('task-details', { task: id })
+      else go('tasks')
+    }
   }
 
   async function removeTask(id) {
@@ -391,8 +473,23 @@ export default function App() {
     const nextTaskNumber =
       project.nextTaskNumber ||
       Math.max(...project.tasks.map(entry => Number(entry.id.split('-')[1]))) + 1
-    if (updateProject({ tasks: project.tasks.filter(entry => entry.id !== id), nextTaskNumber }))
+    if (
+      updateProject({
+        tasks: project.tasks.filter(entry => entry.id !== id),
+        nextTaskNumber,
+        taskFileLinks: (project.taskFileLinks || []).filter(link => link.taskId !== id),
+      })
+    )
       go('tasks')
+  }
+
+  async function linkFilesToTask(taskId, paths) {
+    if (!demoMode)
+      return perform(
+        () => changeProject('/tasks/' + encodeURIComponent(taskId) + '/files', 'POST', { paths }),
+        'Linking files…'
+      )
+    return updateProject({ taskFileLinks: addTaskFileLinks(project.taskFileLinks, taskId, paths) })
   }
 
   async function removeFile(path) {
@@ -407,7 +504,14 @@ export default function App() {
     }
     const files = project.files.filter(entry => entry.path !== path)
     const activity = project.activity.filter(entry => entry.path !== path)
-    if (!updateProject({ files, activity })) return false
+    if (
+      !updateProject({
+        files,
+        activity,
+        taskFileLinks: (project.taskFileLinks || []).filter(link => link.path !== path),
+      })
+    )
+      return false
     if (files.length) openFile(files[0].path)
     else {
       setSelectedPath('')
@@ -422,7 +526,17 @@ export default function App() {
       const files = project.files.filter(file => !file.path.startsWith(prefix))
       const activity = project.activity.filter(entry => !entry.path.startsWith(prefix))
       const drafts = (project.drafts || []).filter(draft => !draft.path.startsWith(prefix))
-      if (!updateProject({ files, activity, drafts })) return false
+      if (
+        !updateProject({
+          files,
+          activity,
+          drafts,
+          taskFileLinks: (project.taskFileLinks || []).filter(
+            link => !link.path.startsWith(prefix)
+          ),
+        })
+      )
+        return false
     } else {
       const query = new URLSearchParams({ path, revision: project.revision })
       if (!(await perform(() => changeProject('/folders?' + query, 'DELETE'), 'Deleting folder…')))
@@ -535,7 +649,11 @@ export default function App() {
       ...project.activity,
     ]
     const remainingDrafts = drafts.filter(entry => entry.id !== draft.id)
-    if (updateProject({ files, activity, drafts: remainingDrafts })) {
+    let taskFileLinks = project.taskFileLinks || []
+    for (const taskId of new Set([entry?.versions[0]?.taskId, draft.taskId].filter(Boolean))) {
+      taskFileLinks = addTaskFileLinks(taskFileLinks, taskId, [draft.path])
+    }
+    if (updateProject({ files, activity, drafts: remainingDrafts, taskFileLinks })) {
       if (page === 'ai-edit') clearSuggestion()
       setPending(null)
       openFile(draft.path, 'published')
@@ -799,15 +917,7 @@ export default function App() {
     await selectProject(joined.id)
   }
 
-  if (session.loading || (user && loadingProjects))
-    return (
-      <main className="workspace-loading" role="status">
-        <span className="actions">
-          <Spinner />
-          Loading your workspace…
-        </span>
-      </main>
-    )
+  if (session.loading || (user && loadingProjects)) return <WorkspaceLoading />
   if (!demoMode && session.account && !user && session.error)
     return (
       <main className="workspace-loading">
@@ -912,10 +1022,16 @@ export default function App() {
     case 'upload':
       screen = (
         <Upload
+          key={project.id + ':' + (route.params.get('task') || '')}
           project={project}
           file={file}
           preferredMode={route.params.get('mode') === 'version' ? 'version' : 'new'}
           initialUpload={route.params.has('reuse') ? pending : null}
+          initialTaskId={
+            project.tasks.some(task => task.id === route.params.get('task'))
+              ? route.params.get('task')
+              : ''
+          }
           go={go}
           reviewUpload={reviewUpload}
           addFiles={addFiles}
@@ -974,12 +1090,13 @@ export default function App() {
       screen = <Published file={file} project={project} go={go} />
       break
     case 'tasks':
-      screen = <Tasks project={project} user={user} go={go} openTask={openTask} />
+      screen = <Tasks key={project.id} project={project} user={user} go={go} openTask={openTask} />
       break
     case 'new-task':
     case 'task-details':
       screen = (
         <TaskForm
+          key={page === 'task-details' ? task.id : 'new-task'}
           task={page === 'task-details' ? task : null}
           project={project}
           user={user}
@@ -988,6 +1105,8 @@ export default function App() {
           removeTask={removeTask}
           openFile={openFile}
           demo={demoMode}
+          reviewUpload={reviewUpload}
+          linkFiles={linkFilesToTask}
         />
       )
       break
@@ -1069,6 +1188,9 @@ export default function App() {
           }}
         />
       )
+      break
+    case 'settings':
+      screen = <Settings theme={theme} setTheme={setTheme} provider={provider} go={go} />
       break
     case 'ai-settings':
       screen = (

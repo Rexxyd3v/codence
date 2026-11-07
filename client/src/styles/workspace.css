@@ -1,5 +1,5 @@
 .workspace { @apply grid min-h-svh grid-cols-[224px_minmax(0,1fr)]; }
-.sidebar { @apply sticky top-0 flex h-svh flex-col gap-6 px-5 pt-7 pb-7; background: var(--side); }
+.sidebar { @apply sticky top-0 flex h-svh flex-col gap-6 border-r px-5 pt-7 pb-7; background: var(--side); border-color: var(--line); }
 .sidebar nav { @apply grid gap-1; }
 .sidebar nav .eyebrow { @apply mb-0.5; }
 .sidebar nav .settings-label { @apply mt-6; }
@@ -13,9 +13,6 @@
 .sidebar .nav-link[aria-current="page"]::after { @apply ml-auto size-[5px] shrink-0 rounded-full; content: ""; background: var(--ink); }
 .sidebar-profile { @apply mt-auto flex items-center gap-2.5 rounded-lg px-1.5 py-1 text-left; font-size: 13px; }
 .sidebar-profile:hover { background: var(--soft); }
-.sidebar-account-menu { @apply mt-auto; }
-.sidebar-account-menu .sidebar-profile { @apply m-0 w-full; }
-.sidebar-account-menu .profile-links { @apply top-auto right-auto bottom-full left-0 mb-2 w-48; }
 .workspace-body { @apply min-w-0; }
 .topbar { @apply flex min-h-[67px] items-center justify-between gap-4 border-b px-8; border-color: var(--line); background: var(--surface); }
 .breadcrumbs, .topbar-actions { @apply flex items-center gap-2.5; color: var(--muted); font-size: 13px; }
@@ -29,6 +26,27 @@
 .profile-links { @apply absolute top-full right-0 z-10 mt-2 grid w-40 gap-1 rounded-lg border p-2 shadow-lg; background: var(--surface); border-color: var(--line); color: var(--ink); }
 .profile-links > * { @apply rounded px-2 py-1 text-left; }
 .profile-links a:hover, .profile-links button:hover { background: var(--soft); }
+.settings-page { @apply max-w-4xl; }
+.settings-page > section + section { @apply mt-4; }
+.settings-page h2 + p { @apply mt-1; font-size: 13px; }
+.theme-options { @apply grid grid-cols-2 gap-3; }
+.theme-option { @apply cursor-pointer rounded-lg border p-3; border-color: var(--line); }
+.theme-option:hover { background: var(--soft); }
+.theme-option.is-selected { border-color: var(--ink); }
+.theme-option-label { @apply flex items-center gap-2.5; }
+.theme-option-label input[type="radio"] { @apply size-4 min-h-0 p-0; accent-color: var(--ink); }
+.theme-option-label small { @apply mt-0.5; font-size: 11px; }
+.theme-preview { @apply mb-3 grid h-24 grid-cols-[22%_1fr] gap-2 overflow-hidden rounded-md border p-2; }
+.theme-preview-dark { background: #0d0d0f; border-color: #3b3b40; }
+.theme-preview-light { background: #f4f5f7; border-color: #d0d5de; }
+.theme-preview-sidebar { @apply rounded-sm; }
+.theme-preview-dark .theme-preview-sidebar { background: #19191c; }
+.theme-preview-light .theme-preview-sidebar { background: #dce0e7; }
+.theme-preview-content { @apply grid content-start gap-2 py-1; }
+.theme-preview-content > span { @apply h-2 rounded-sm; }
+.theme-preview-content > span:last-child { width: 64%; }
+.theme-preview-dark .theme-preview-content > span { background: #25252a; }
+.theme-preview-light .theme-preview-content > span { background: #c2c9d4; }
 .workspace-loading { @apply grid min-h-svh place-items-center; }
 .operation-status {
   @apply fixed right-4 bottom-4 z-40 flex max-w-[calc(100%-2rem)] items-center gap-2 rounded-lg border px-3.5 py-2.5 shadow-lg;
@@ -142,19 +160,6 @@
 .diff-panel header small { @apply mt-0.5; }
 .review-actions { @apply mt-6 flex flex-wrap items-end justify-between gap-4; }
 .confirmation { @apply mt-3 flex flex-wrap items-center justify-between gap-3; }
-.task-filters { @apply mb-7 flex flex-wrap items-center justify-between gap-3; color: var(--muted); font-size: 13px; }
-.task-filters button { @apply rounded-md px-2 py-1; }
-.task-filters button[aria-pressed="true"] { background: var(--soft); color: var(--ink); font-weight: 700; }
-.task-board { @apply grid grid-cols-4 gap-4; }
-.task-column { @apply min-h-[644px] min-w-0 rounded-[13px] p-3; background: var(--surface); }
-.task-column > .panel-heading { @apply mb-3; }
-.task-column > .panel-heading > span:last-child { color: var(--muted); font-size: 12px; }
-.task-card { @apply mb-2.5 grid w-full gap-1.5 p-2.5 text-left; }
-.task-card:hover { background: var(--soft); }
-.task-assignee, .task-file { @apply flex items-center gap-1.5; font-size: 11px; }
-.task-assignee { color: var(--muted); }
-.task-assignee .avatar { @apply size-5; font-size: 8px; }
-.task-file { @apply mt-1; font-weight: 700; }
 .linked-files { @apply mt-2; }
 .table-wrap { @apply mt-3 overflow-x-auto; }
 .members-table { @apply w-full border-collapse text-left; font-size: 13px; }
@@ -269,8 +274,6 @@
 
 @media (max-width: 1150px) {
   .file-header .actions { @apply mt-1; }
-  .task-board { @apply grid-cols-2; }
-  .task-column { @apply min-h-48; }
 }
 @media (max-width: 900px) {
   .workspace { @apply block; }
@@ -301,8 +304,6 @@
   .activity-row { @apply grid-cols-[auto_minmax(0,1fr)_auto]; }
   .activity-date { @apply hidden; }
   .file-header .button { @apply min-h-9; }
-  .task-board { @apply grid-cols-1; }
-  .task-column { @apply min-h-0; }
   .chat-panel { @apply min-h-[360px]; }
   .conversation { @apply px-3; }
   .ai-edit-layout { @apply min-h-0; }
@@ -318,7 +319,7 @@
 .composer input:not([type="file"]) { @apply border-0 bg-transparent; }
 @media (max-width: 650px) {
   .mobile-copy { display: revert; }
-  .desktop-copy, .task-card .desktop-copy { display: none; }
+  .desktop-copy { display: none; }
   .page-heading h1 { font-size: 32px; }
   .overview-page .heading-actions { display: none; }
   .overview-page .page-heading h1 { @apply mt-4; }
@@ -331,13 +332,6 @@
   .mobile-file-row { @apply grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b py-3.5 text-left; border-color: var(--line); }
   .mobile-file-row small { @apply mt-0.5; }
   .file-tabs .mobile-copy { display: block; }
-  .task-board { @apply gap-3.5; }
-  .task-column { display: contents; }
-  .task-column > .panel-heading { display: none; }
-  .task-card { @apply m-0 p-3.5; }
-  .task-card[data-column="2"] { order: -3; }
-  .task-card[data-column="1"] { order: -2; }
-  .task-card[data-column="3"] { order: -1; }
   .members-page .table-wrap { @apply mt-0; }
   .members-table thead, .members-table td:nth-child(2) { display: none; }
   .members-table td { @apply px-0; }

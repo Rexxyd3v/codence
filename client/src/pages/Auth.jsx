@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Brand, Button, Icon, Spinner } from '../components/ui.jsx'
 import AuthBackdrop from '../components/AuthBackdrop.jsx'
+import AnimatedLogo from '../components/AnimatedLogo.jsx'
 import { student } from '../data/demo.js'
 import {
   auth,
@@ -71,7 +72,7 @@ export default function Auth({ page, signIn }) {
         <AuthBackdrop />
         <section className="auth-box auth-email" aria-labelledby="auth-title">
           <div className="auth-mark auth-mark-small">
-            <img src="/assets/auth-logo-email.svg" alt="" />
+            <AnimatedLogo loading={Boolean(busy)} />
           </div>
           <div className="auth-intro">
             <h1 id="auth-title">

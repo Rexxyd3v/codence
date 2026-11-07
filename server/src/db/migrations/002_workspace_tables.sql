@@ -6,8 +6,8 @@ ALTER TABLE projects
   ADD next_task_number INT UNSIGNED NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS project_members (
-  project_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  user_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  project_id INT UNSIGNED NOT NULL,
+  user_id VARCHAR(128) COLLATE utf8mb4_bin NOT NULL,
   role ENUM('Owner', 'Editor', 'Viewer') NOT NULL,
 
   PRIMARY KEY (project_id, user_id),
@@ -17,9 +17,9 @@ CREATE TABLE IF NOT EXISTS project_members (
 );
 
 CREATE TABLE IF NOT EXISTS project_invites (
-  project_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  project_id INT UNSIGNED NOT NULL,
+  id CHAR(36) COLLATE utf8mb4_bin NOT NULL,
+  token_hash CHAR(64) COLLATE utf8mb4_bin NOT NULL UNIQUE,
   email VARCHAR(254) NOT NULL,
   role ENUM('Editor', 'Viewer') NOT NULL,
   expires_at BIGINT UNSIGNED NOT NULL,
@@ -30,12 +30,12 @@ CREATE TABLE IF NOT EXISTS project_invites (
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
-  project_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  project_id INT UNSIGNED NOT NULL,
+  id VARCHAR(32) COLLATE utf8mb4_bin NOT NULL,
   title VARCHAR(100) NOT NULL,
   description VARCHAR(300) NOT NULL,
   status ENUM('To do', 'In progress', 'For review', 'Done') NOT NULL,
-  assignee_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  assignee_id VARCHAR(128) COLLATE utf8mb4_bin NULL,
 
   PRIMARY KEY (project_id, id),
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 
 CREATE TABLE IF NOT EXISTS files (
-  project_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  project_id INT UNSIGNED NOT NULL,
   path VARCHAR(240) COLLATE utf8mb4_bin NOT NULL,
   path_key VARCHAR(240) COLLATE utf8mb4_bin GENERATED ALWAYS AS (LOWER(path)) STORED,
 
@@ -53,14 +53,14 @@ CREATE TABLE IF NOT EXISTS files (
 );
 
 CREATE TABLE IF NOT EXISTS file_versions (
-  project_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  project_id INT UNSIGNED NOT NULL,
   path VARCHAR(240) COLLATE utf8mb4_bin NOT NULL,
   version_number INT UNSIGNED NOT NULL,
   content MEDIUMTEXT NOT NULL,
-  author_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  author_id VARCHAR(128) COLLATE utf8mb4_bin NULL,
   author_name VARCHAR(100) NOT NULL,
   published_at VARCHAR(24) NOT NULL,
-  task_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  task_id VARCHAR(32) COLLATE utf8mb4_bin NULL,
   note VARCHAR(300) NOT NULL,
   request_id VARCHAR(64) COLLATE utf8mb4_bin NULL,
 
@@ -71,14 +71,14 @@ CREATE TABLE IF NOT EXISTS file_versions (
 );
 
 CREATE TABLE IF NOT EXISTS change_drafts (
-  project_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  project_id INT UNSIGNED NOT NULL,
   id VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
   path VARCHAR(240) COLLATE utf8mb4_bin NOT NULL,
   base_version INT UNSIGNED NULL,
   content MEDIUMTEXT NOT NULL,
-  task_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  task_id VARCHAR(32) COLLATE utf8mb4_bin NULL,
   note VARCHAR(300) NOT NULL,
-  author_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  author_id VARCHAR(128) COLLATE utf8mb4_bin NOT NULL,
 
   PRIMARY KEY (project_id, id),
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
@@ -87,8 +87,8 @@ CREATE TABLE IF NOT EXISTS change_drafts (
 );
 
 CREATE TABLE IF NOT EXISTS project_activity (
-  project_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  project_id INT UNSIGNED NOT NULL,
+  id CHAR(36) COLLATE utf8mb4_bin NOT NULL,
   path VARCHAR(240) COLLATE utf8mb4_bin NOT NULL,
   author_name VARCHAR(100) NOT NULL,
   published_at VARCHAR(24) NOT NULL,
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS project_activity (
 );
 
 CREATE TABLE IF NOT EXISTS file_path_counters (
-  project_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  project_id INT UNSIGNED NOT NULL,
   path VARCHAR(240) COLLATE utf8mb4_bin NOT NULL,
   next_version INT UNSIGNED NOT NULL,
 
@@ -110,7 +110,7 @@ CREATE TABLE IF NOT EXISTS file_path_counters (
 );
 
 CREATE TABLE IF NOT EXISTS ai_settings (
-  user_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  user_id VARCHAR(128) COLLATE utf8mb4_bin PRIMARY KEY,
   provider ENUM('gemini', 'claude', 'openai') NOT NULL DEFAULT 'gemini',
 
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

@@ -1,4 +1,4 @@
-import { Brand, Icon } from './ui.jsx'
+import { Avatar, Brand, Icon } from './ui.jsx'
 import { initials } from '../data/storage.js'
 import Notifications from './Notifications.jsx'
 import AccountMenu from './AccountMenu.jsx'
@@ -30,7 +30,7 @@ const settingLinks = [
     activeIcon: 'people-active',
     mobileIcon: 'people-mobile',
   },
-  { page: 'ai-settings', label: 'AI settings', icon: 'settings', activeIcon: 'settings-active' },
+  { page: 'settings', label: 'Settings', icon: 'settings', activeIcon: 'settings-active' },
 ]
 
 export const pageNames = {
@@ -42,6 +42,7 @@ export const pageNames = {
   members: 'Members',
   'ask-ai': 'Ask AI',
   'ai-settings': 'AI settings',
+  settings: 'Settings',
   projects: 'My projects',
   'new-project': 'Create project',
   'new-task': 'New task',
@@ -78,7 +79,7 @@ function activePage(page) {
   if (page === 'ai-edit') return 'ask-ai'
   if (['new-task', 'task-details'].includes(page)) return 'tasks'
   if (page === 'invite') return 'members'
-  if (page === 'provider') return 'ai-settings'
+  if (['provider', 'ai-settings'].includes(page)) return 'settings'
   return page
 }
 
@@ -136,7 +137,17 @@ export default function Workspace({
           <p className="eyebrow settings-label">Settings</p>
           {settingLinks.map(link => navLink(link))}
         </nav>
-        <AccountMenu user={user} signOut={signOut} demo={demo} sidebar />
+        <a
+          className="sidebar-profile"
+          href={demo ? '#settings' : '#account'}
+          title={demo ? 'Open settings' : 'Open profile'}
+        >
+          <Avatar name={user.name} photoURL={user.photoURL} />
+          <span>
+            <strong>{user.name}</strong>
+            <small>Student workspace</small>
+          </span>
+        </a>
       </aside>
       <div className="workspace-body">
         <header className="topbar">

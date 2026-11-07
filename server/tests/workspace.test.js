@@ -7,6 +7,7 @@ import { effectivePermissions, permissions } from '../src/services/permissions.j
 test('workspace API enforces roles, preserves conflicts, and reviews AI drafts', async t => {
   const projects = new Map()
   const users = new Map()
+  let nextProjectId = 1
   const identity = (id, email = id + '@example.com') => ({
     id,
     email,
@@ -31,6 +32,7 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
       return project?.members.some(member => member.id === userId) ? project.revision : undefined
     },
     async create(project) {
+      project.id = String(nextProjectId++)
       projects.set(project.id, structuredClone(project))
     },
     async change(id, update) {
@@ -74,6 +76,7 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
 
   await request(null, '/projects', 'GET', undefined, 401)
   const project = await request('owner', '/projects', 'POST', { name: 'Student project' }, 201)
+  assert.equal(project.id, '1')
   const path = '/projects/' + project.id
   await request(null, path + '/revision', 'GET', undefined, 401)
   await request('stranger', path + '/revision', 'GET', undefined, 404)

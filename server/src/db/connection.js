@@ -21,6 +21,7 @@ export function database() {
     user: process.env.MYSQL_USER,
     password: process.env.MYSQL_PASSWORD,
     database: process.env.MYSQL_DATABASE,
+    charset: 'utf8mb4',
     connectionLimit: 8,
     connectTimeout: 8000,
     ssl: tls

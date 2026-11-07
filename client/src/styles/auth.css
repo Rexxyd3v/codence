@@ -3,7 +3,7 @@
   --surface: #0d0d0d;
   --field: #111;
   --soft: #202020;
-  --line: #303933;
+  --line: #303036;
   --auth-input-border: #5a5a5a;
   background: #000;
 }
@@ -12,30 +12,42 @@
 .auth-main { @apply relative isolate flex flex-1 items-center justify-center overflow-hidden px-5; padding-block: clamp(1.5rem, 5vh, 3rem); }
 .auth-backdrop {
   @apply pointer-events-none absolute inset-0 -z-10 overflow-hidden;
-  mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 86%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 10%, #000 88%, transparent);
+}
+.auth-matrix-atmosphere {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 12% 24%, #c8d3e310, transparent 30%), radial-gradient(ellipse at 88% 78%, #c8d3e312, transparent 32%);
+}
+.auth-matrix-atmosphere::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 79px, #b7c3d008 80px, transparent 81px);
+  mask-image: linear-gradient(90deg, #000, transparent 34%, transparent 66%, #000);
 }
 .auth-matrix {
   position: absolute;
   inset: 0;
   /* Let the rain stay visible around the form while keeping the text clear. */
-  mask-image: linear-gradient(to right, #000 8%, #000 20%, #00000014 39%, #00000014 61%, #000 80%, #000 92%);
+  mask-image: linear-gradient(to right, #00000088, #000 12%, #000 21%, #00000066 32%, transparent 40%, transparent 60%, #00000066 68%, #000 79%, #000 88%, #00000088);
 }
 .auth-matrix-column {
   position: absolute;
   top: 0;
-  width: 20px;
+  width: 18px;
   height: 100%;
   font-family: 'IBM Plex Mono', monospace;
-  font-size: 14px;
-  line-height: 26px;
   text-align: center;
+  transform: translateX(-50%);
 }
+.auth-matrix-far { filter: blur(.35px); }
 .auth-matrix-track {
   animation: auth-matrix-fall var(--fall-duration) linear var(--fall-delay) infinite;
   will-change: transform;
 }
 .auth-matrix-segment {
-  height: 1040px;
+  height: var(--stream-height);
   display: flex;
   flex-direction: column;
 }
@@ -43,20 +55,28 @@
   display: block;
   white-space: pre;
   color: transparent;
-  background: linear-gradient(to bottom, #17191d 0%, #676e79 40%, #a6afbd 85%, #ecf1f8 100%);
+  background: linear-gradient(to bottom, #101215 0%, #424852 28%, #929ba8 65%, #d1d7df 91%, #f0f3f8 100%);
   background-clip: text;
   -webkit-background-clip: text;
 }
 .auth-matrix-head {
-  color: #f0f3f8;
-  text-shadow: 0 0 8px #d7e0f099, 0 0 18px #d7e0f044;
+  display: block;
+  height: var(--stream-line-height);
+  overflow: hidden;
+  color: #fff;
+  filter: drop-shadow(0 0 5px #e0e7f077);
 }
+.auth-matrix-near .auth-matrix-head { filter: drop-shadow(0 0 7px #e0e7f0aa); }
+.auth-matrix-head-steps { display: flex; flex-direction: column; animation: auth-matrix-glyph 2.4s steps(3, end) var(--fall-delay) infinite; }
+.auth-matrix-head-steps > span { height: var(--stream-line-height); }
+@keyframes auth-matrix-glyph { to { transform: translateY(-75%); } }
 @keyframes auth-matrix-fall {
   from { transform: translateY(-50%); }
   to { transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .auth-matrix-track { animation: none; transform: translateY(-32%); will-change: auto; }
+  .auth-matrix-head-steps { animation: none; }
 }
 @media (forced-colors: active) {
   .auth-backdrop { @apply hidden; }
@@ -64,7 +84,7 @@
 .auth-box { @apply mx-auto flex w-full max-w-[392px] flex-col items-center gap-4 text-center; }
 .auth-box h1 { font-size: clamp(28px, 6vw, 38px); }
 .auth-intro p { @apply mt-1.5; color: var(--muted); }
-.auth-mark { @apply flex size-[74px] items-center justify-center rounded-[13px] border; background: var(--surface); border-color: var(--line); }
+.auth-mark { @apply flex size-16 items-center justify-center; }
 .auth-mark img { @apply size-[52px]; }
 .auth-email form { @apply w-full text-left; }
 .auth-email form input:not([type="file"]) { border-color: var(--auth-input-border); }
@@ -86,9 +106,8 @@
 @media (max-width: 650px) {
   .auth-header { @apply h-[66px] px-5; }
   .auth-main { @apply px-6; }
-  .auth-matrix-column { font-size: 11px; }
   .auth-matrix-column:nth-child(even) { display: none; }
-  .auth-matrix { mask-image: linear-gradient(to right, #000, #00000010 22%, #00000010 78%, #000); }
+  .auth-matrix { mask-image: linear-gradient(to right, #000, #0000000a 26%, #0000000a 74%, #000); }
   .auth-box { @apply gap-3.5; }
   .auth-email form input:not([type="file"]) { font-size: 16px; }
 }

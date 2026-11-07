@@ -509,7 +509,11 @@ export function AISettings({ provider, chooseProvider, go, demo }) {
         label="Your account"
         title="AI settings"
         description="Choose which assistant Codence uses for your code requests."
-      />
+      >
+        <Button icon="back" onClick={() => go('settings')}>
+          Back to settings
+        </Button>
+      </Heading>
       <div className="form-with-aside">
         <section className="panel padded stack-form">
           <h2>AI provider</h2>

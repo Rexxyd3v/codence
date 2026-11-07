@@ -16,6 +16,7 @@ test('relational rows reconstruct ordered versions and project membership', asyn
       assert.deepEqual(params, [metadata.id])
       if (sql.includes('FROM project_members'))
         return [[{ id: 'alice', name: 'Alice', role: 'Owner' }]]
+      if (sql.includes('FROM task_file_links')) return [[{ taskId: 'SP-01', path: 'src/app.js' }]]
       if (sql.includes('FROM files')) return [[{ path: 'src/app.js' }]]
       if (sql.includes('FROM file_versions'))
         return [
@@ -40,6 +41,7 @@ test('relational rows reconstruct ordered versions and project membership', asyn
   }
   const result = await loadProject(connection, metadata)
   assert.equal(result.members[0].role, 'Owner')
+  assert.deepEqual(result.taskFileLinks, [{ taskId: 'SP-01', path: 'src/app.js' }])
   assert.equal(result.nextVersionByPath['src/removed.js'], 6)
   assert.deepEqual(result.files, [
     {
@@ -65,6 +67,7 @@ test('writes unlink a task before deleting it and skip unchanged file rows', asy
     id: metadata.id,
     members: [{ id: 'alice', role: 'Owner' }],
     tasks: [{ id: 'SP-01', title: 'Check login', status: 'Done' }],
+    taskFileLinks: [{ taskId: 'SP-01', path: 'app.js' }],
     files: [
       {
         path: 'app.js',
@@ -86,6 +89,7 @@ test('writes unlink a task before deleting it and skip unchanged file rows', asy
   }
   const updated = structuredClone(previous)
   updated.tasks = []
+  updated.taskFileLinks = []
   updated.files[0].versions[0].taskId = ''
   const statements = []
   const connection = {
@@ -96,10 +100,14 @@ test('writes unlink a task before deleting it and skip unchanged file rows', asy
 
   await saveProjectRows(connection, updated, previous)
 
-  assert.equal(statements.length, 2)
+  assert.equal(statements.length, 3)
   assert.match(statements[0].sql, /^UPDATE file_versions /)
   assert.equal(statements[0].params[4], null)
   assert.deepEqual(statements[1], {
+    sql: 'DELETE FROM task_file_links WHERE project_id = ? AND task_id = ? AND path = ?',
+    params: [metadata.id, 'SP-01', 'app.js'],
+  })
+  assert.deepEqual(statements[2], {
     sql: 'DELETE FROM tasks WHERE project_id = ? AND id = ?',
     params: [metadata.id, 'SP-01'],
   })

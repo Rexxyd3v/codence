@@ -11,9 +11,11 @@ const filters = [
   { id: 'updates', label: 'Updates' },
 ]
 
-function loadIds(key) {
+function loadIds(key, previousKey) {
   try {
-    const saved = JSON.parse(localStorage.getItem(key) || '[]')
+    const saved = JSON.parse(
+      localStorage.getItem(key) ?? (previousKey && localStorage.getItem(previousKey)) ?? '[]'
+    )
     return Array.isArray(saved) ? saved : []
   } catch {
     return []
@@ -45,8 +47,13 @@ export default function Notifications({
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const storageKey = 'codence-notifications:' + (user.id || user.email) + ':' + project.id
-  const [read, setRead] = useState(() => loadIds(storageKey))
-  const [deleted, setDeleted] = useState(() => loadIds(storageKey + ':deleted'))
+  const previousKey = project.legacyId
+    ? 'codence-notifications:' + (user.id || user.email) + ':' + project.legacyId
+    : null
+  const [read, setRead] = useState(() => loadIds(storageKey, previousKey))
+  const [deleted, setDeleted] = useState(() =>
+    loadIds(storageKey + ':deleted', previousKey && previousKey + ':deleted')
+  )
   const [lastDeleted, setLastDeleted] = useState(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState([])

@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react'
 import { initials } from '../data/storage.js'
+import AnimatedLogo from './AnimatedLogo.jsx'
 
 export function Icon({ name, className = '' }) {
   return (
@@ -10,9 +11,7 @@ export function Icon({ name, className = '' }) {
 export function Brand() {
   return (
     <span className="brand">
-      <span>
-        <img src="/assets/logo.svg" alt="" />
-      </span>
+      <AnimatedLogo />
       codence
     </span>
   )

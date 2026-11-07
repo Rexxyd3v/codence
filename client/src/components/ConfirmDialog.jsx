@@ -15,6 +15,8 @@ export default function ConfirmDialog({ title, children, confirmLabel, confirm, 
   }, [])
 
   function close() {
+    // A successful action can navigate away and unmount the dialog first.
+    if (!dialog.current) return
     dialog.current.close()
     dismiss()
   }

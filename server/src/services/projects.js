@@ -50,13 +50,14 @@ export function projectFields(body) {
 
 export function createProject(body, identity) {
   return {
-    id: randomUUID(),
+    id: null,
     ...projectFields(body),
     members: [{ ...identity, role: 'Owner' }],
     files: [],
     drafts: [],
     invites: [],
     tasks: [],
+    taskFileLinks: [],
     activity: [],
     nextTaskNumber: 1,
     nextVersionByPath: {},
@@ -96,6 +97,22 @@ export function taskLink(project, value) {
   if (value && !project.tasks.some(task => task.id === value))
     fail(400, 'Choose a task in this project.')
   return value || ''
+}
+
+export function linkTaskFiles(project, taskId, paths) {
+  if (!project.tasks.some(task => task.id === taskId)) fail(404, 'Task not found.')
+  if (!Array.isArray(paths) || !paths.length || paths.length > uploadLimits.projectFiles)
+    fail(400, 'Choose between 1 and 500 published project files.')
+  const selected = [...new Set(paths.map(filePath))]
+  if (
+    selected.some(path => !project.files.some(file => file.path === path && file.versions.length))
+  )
+    fail(400, 'Choose published files from this project.')
+  project.taskFileLinks ||= []
+  for (const path of selected) {
+    if (!project.taskFileLinks.some(link => link.taskId === taskId && link.path === path))
+      project.taskFileLinks.push({ taskId, path })
+  }
 }
 
 export function writeTask(project, body, id) {
@@ -200,6 +217,7 @@ export function publishVersion(
     note,
     requestId: draft.id,
   }
+  const previousTask = file?.versions[0]?.taskId
   if (file) file.versions.unshift(version)
   else
     project.files.push({
@@ -207,6 +225,9 @@ export function publishVersion(
       name: draft.path.split('/').at(-1),
       versions: [version],
     })
+  for (const taskId of new Set([previousTask, draft.taskId].filter(Boolean))) {
+    if (project.tasks.some(task => task.id === taskId)) linkTaskFiles(project, taskId, [draft.path])
+  }
   project.activity.unshift({
     path: draft.path,
     author: identity.name,

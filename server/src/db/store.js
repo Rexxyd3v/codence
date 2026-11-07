@@ -9,6 +9,27 @@ import {
   saveProjectRows,
 } from './workspace.js'
 
+function projectKey(value) {
+  const text = String(value)
+  const numeric = /^[1-9]\d{0,9}$/.test(text) && Number(text) <= 4_294_967_295
+  return { column: numeric ? 'id' : 'legacy_id', value: numeric ? Number(text) : text }
+}
+
+async function projectDatabaseReady() {
+  try {
+    const [[state]] = await database().query(`
+      SELECT IS_FREE_LOCK(CONCAT('codence:', LEFT(SHA2(DATABASE(), 256), 40))) AS available,
+        (SELECT stage FROM codence_migrations WHERE name = '007_numeric_project_ids') AS stage
+    `)
+    if (!state.available || state.stage !== 'complete')
+      fail(503, 'The database is being updated. Try again in a moment.')
+  } catch (error) {
+    if (error.code === 'ER_NO_SUCH_TABLE')
+      fail(503, 'Run npm run db:migrate to finish the database update.')
+    throw error
+  }
+}
+
 export const store = {
   async user(id) {
     const [rows] = await database().execute(
@@ -77,10 +98,11 @@ export const store = {
     )
   },
   async list(id) {
+    await projectDatabaseReady()
     return inTransaction(database(), async connection => {
       const [rows] = await connection.execute(
         `
-          SELECT p.id, p.name, p.description, p.revision, p.next_task_number
+          SELECT p.id, p.legacy_id, p.name, p.description, p.revision, p.next_task_number
           FROM projects p
           JOIN project_members m ON m.project_id = p.id
           WHERE m.user_id = ?
@@ -94,48 +116,57 @@ export const store = {
     })
   },
   async get(id) {
+    await projectDatabaseReady()
+    const key = projectKey(id)
     return inTransaction(database(), async connection => {
       const [rows] = await connection.execute(
-        `SELECT ${projectColumns} FROM projects WHERE id = ?`,
-        [id]
+        `SELECT ${projectColumns} FROM projects WHERE ${key.column} = ?`,
+        [key.value]
       )
       return rows[0] && loadProject(connection, rows[0])
     })
   },
   async revision(id, userId) {
+    await projectDatabaseReady()
+    const key = projectKey(id)
     const [rows] = await database().execute(
       `
         SELECT p.revision
         FROM projects p
         JOIN project_members m ON m.project_id = p.id
-        WHERE p.id = ? AND m.user_id = ?
+        WHERE p.${key.column} = ? AND m.user_id = ?
       `,
-      [id, userId]
+      [key.value, userId]
     )
     return rows[0]?.revision
   },
   async create(project) {
-    await inTransaction(database(), async connection => {
-      await connection.execute('INSERT INTO projects (id, name, description) VALUES (?, ?, ?)', [
-        project.id,
-        project.name,
-        project.description,
-      ])
-      await saveProjectRows(connection, project)
+    await projectDatabaseReady()
+    const id = await inTransaction(database(), async connection => {
+      const [result] = await connection.execute(
+        'INSERT INTO projects (name, description) VALUES (?, ?)',
+        [project.name, project.description]
+      )
+      const id = String(result.insertId)
+      await saveProjectRows(connection, { ...project, id })
+      return id
     })
+    project.id = id
   },
   async change(id, operation) {
+    await projectDatabaseReady()
+    const key = projectKey(id)
     return inTransaction(database(), async connection => {
       const [rows] = await connection.execute(
-        `SELECT ${projectColumns} FROM projects WHERE id = ? FOR UPDATE`,
-        [id]
+        `SELECT ${projectColumns} FROM projects WHERE ${key.column} = ? FOR UPDATE`,
+        [key.value]
       )
       if (!rows.length) fail(404, 'Project not found.')
       const project = await loadProject(connection, rows[0])
       const previous = structuredClone(project)
       const result = operation(project)
       await saveAuditEvents(connection, project)
-      if (result?.deleteProject) await deleteProjectRows(connection, id)
+      if (result?.deleteProject) await deleteProjectRows(connection, project.id)
       else {
         project.revision = (project.revision || 0) + 1
         await saveProjectRows(connection, project, previous)
@@ -145,7 +176,7 @@ export const store = {
             SET name = ?, description = ?, revision = ?, next_task_number = ?
             WHERE id = ?
           `,
-          [project.name, project.description, project.revision, project.nextTaskNumber, id]
+          [project.name, project.description, project.revision, project.nextTaskNumber, project.id]
         )
       }
       return { project, result }

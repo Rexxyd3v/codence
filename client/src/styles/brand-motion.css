@@ -1,0 +1,25 @@
+.brand-logo { display: block; flex-shrink: 0; overflow: visible; color: currentColor; }
+.brand-logo-cursor { animation: terminal-cursor 1.3s steps(1, end) infinite; }
+.brand-logo-prompt { animation: terminal-prompt 5s ease-in-out infinite; }
+.brand-logo-scan { opacity: 0; animation: terminal-scan 5s ease-in-out infinite; }
+.brand-logo.is-loading .brand-logo-prompt { animation-duration: 1.6s; }
+.brand-logo.is-loading .brand-logo-scan { animation-duration: 1.6s; }
+.brand-logo.is-loading .brand-logo-cursor { animation-duration: .65s; }
+.auth-mark .brand-logo { width: 48px; height: 48px; }
+.workspace-loading-content { @apply flex flex-col items-center px-5 text-center; }
+.workspace-loading-emblem { @apply mb-6 grid size-16 place-items-center; }
+.workspace-loading-emblem .brand-logo { width: 52px; height: 52px; }
+.workspace-loading-content > strong { font-size: 20px; letter-spacing: -.025em; }
+.workspace-loading-content > p { @apply mt-2; color: var(--muted); font-size: 13px; }
+.workspace-loading-track { @apply mt-6 h-0.5 w-28 overflow-hidden rounded-full; background: var(--line); }
+.workspace-loading-track > span { display: block; width: 40%; height: 100%; background: var(--ink); animation: terminal-loading 1.4s ease-in-out infinite; }
+@keyframes terminal-cursor { 0%, 55% { opacity: 1; } 56%, 100% { opacity: .12; } }
+@keyframes terminal-prompt { 0%, 75%, 100% { transform: translateX(0); opacity: 1; } 82% { transform: translateX(2px); opacity: .65; } 90% { transform: translateX(0); opacity: 1; } }
+@keyframes terminal-scan { 0%, 60% { transform: translateY(0); opacity: 0; } 64% { opacity: .28; } 94%, 100% { transform: translateY(15px); opacity: 0; } }
+@keyframes terminal-loading { 0% { transform: translateX(-110%); } 100% { transform: translateX(360%); } }
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo-cursor, .brand-logo-prompt, .brand-logo-scan, .brand-logo.is-loading *, .workspace-loading-track > span { animation: none; }
+  .brand-logo-cursor { opacity: 1; }
+  .brand-logo-scan { opacity: 0; }
+  .workspace-loading-track > span { width: 100%; opacity: .6; }
+}

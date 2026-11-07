@@ -4,6 +4,7 @@ import { Avatar, Badge, Button, Heading, Icon, Spinner } from '../components/ui.
 import { CodeBlock, CodeEditor } from '../components/Code.jsx'
 import { demoMode } from '../services/firebase.js'
 import { uploadLimits } from '../data/uploadLimits.js'
+import { readTextFile } from '../data/readTextFile.js'
 
 const generatedFolders = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next'])
 
@@ -100,18 +101,12 @@ function FilePicker({ file, batch, onPick, onPickFolder, reading }) {
   )
 }
 
-async function readFile(selected) {
-  const content = await selected.text()
-  if (content.includes('\0') || content.includes('\uFFFD'))
-    throw new Error(`${selected.name} is not a UTF-8 text file.`)
-  return { name: selected.name, size: selected.size, content }
-}
-
 export function Upload({
   project,
   file,
   preferredMode,
   initialUpload,
+  initialTaskId = '',
   go,
   reviewUpload,
   addFiles,
@@ -122,7 +117,7 @@ export function Upload({
   const [path, setPath] = useState(initialUpload?.path || file?.path || '')
   const [base, setBase] = useState(initialUpload?.base || file?.versions[0].number || 1)
   const [folder, setFolder] = useState('')
-  const [taskId, setTaskId] = useState(initialUpload?.taskId || '')
+  const [taskId, setTaskId] = useState(initialUpload?.taskId || initialTaskId)
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const [skipped, setSkipped] = useState(0)
@@ -145,7 +140,7 @@ export function Upload({
     }
     setReading(true)
     try {
-      setPicked(await readFile(selected))
+      setPicked(await readTextFile(selected))
       setBatch(null)
       setError('')
     } catch (error) {
@@ -180,7 +175,7 @@ export function Upload({
     try {
       const entries = await Promise.all(
         files.map(async file => ({
-          ...(await readFile(file)),
+          ...(await readTextFile(file)),
           relativePath: file.webkitRelativePath || file.name,
         }))
       )
@@ -340,7 +335,7 @@ export function Upload({
               ))}
             </ul>
           )}
-          {(mode === 'version' || picked || batch) && (
+          {(mode === 'version' || picked || batch || taskId) && (
             <TaskSelect tasks={project.tasks} value={taskId} onChange={setTaskId} />
           )}
           {error && (

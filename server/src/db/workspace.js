@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-export const projectColumns = 'id, name, description, revision, next_task_number'
+export const projectColumns = 'id, legacy_id, name, description, revision, next_task_number'
 
 export async function inTransaction(pool, work) {
   const connection = await pool.getConnection()
@@ -32,7 +32,7 @@ function writePermissions(row) {
 }
 
 export async function loadProject(connection, row, summary = false) {
-  const id = row.id
+  const id = String(row.id)
   const members = await select(
     connection,
     `
@@ -60,6 +60,7 @@ export async function loadProject(connection, row, summary = false) {
   )
   const project = {
     id,
+    ...(row.legacy_id ? { legacyId: row.legacy_id } : {}),
     name: row.name,
     description: row.description,
     revision: row.revision,
@@ -71,8 +72,15 @@ export async function loadProject(connection, row, summary = false) {
     invites: [],
     activity: [],
     nextVersionByPath: {},
+    taskFileLinks: [],
   }
   if (summary) return project
+
+  project.taskFileLinks = await select(
+    connection,
+    'SELECT task_id AS taskId, path FROM task_file_links WHERE project_id = ? ORDER BY task_id, path',
+    id
+  )
 
   project.invites = (
     await select(
@@ -187,6 +195,12 @@ const tables = [
     keys: 1,
     columns: ['path'],
     rows: project => project.files.map(file => [file.path]),
+  },
+  {
+    name: 'task_file_links',
+    keys: 2,
+    columns: ['task_id', 'path'],
+    rows: project => (project.taskFileLinks || []).map(link => [link.taskId, link.path]),
   },
   {
     name: 'file_versions',
