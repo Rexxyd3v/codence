@@ -101,7 +101,7 @@ try {
   }
   await lock.query(`
     INSERT IGNORE INTO ai_settings (user_id, provider)
-    SELECT u.id, u.provider
+    SELECT u.id, 'gemini'
     FROM users u
     LEFT JOIN ai_settings a ON a.user_id = u.id
     WHERE a.user_id IS NULL

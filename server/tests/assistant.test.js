@@ -34,11 +34,16 @@ test('Gemini requests use structured output and preserve the complete answer', a
     status: 200,
     data: geminiReply({ answer, content: null }),
   }))
-  const result = await askProvider('gemini', { prompt: 'Where should I start?', project: {} })
+  const result = await askProvider(
+    'gemini',
+    { prompt: 'Where should I start?', project: {} },
+    { apiKey: 'must-not-replace-default-gemini', model: 'must-not-replace-default-model' }
+  )
   assert.equal(result.answer, answer.trim())
   assert.equal(result.content, null)
   const [, body, options] = post.mock.calls[0].arguments
   assert.deepEqual(body.generationConfig.responseJsonSchema.required, ['answer', 'content'])
+  assert.equal(options.headers['x-goog-api-key'], 'test-value')
   assert.ok(options.timeout > 89_000 && options.timeout <= 90_000)
 })
 
@@ -75,7 +80,14 @@ test('Claude and OpenAI replies use the same answer validation', async t => {
       : { output: [{ content: [{ type: 'output_text', text: JSON.stringify(value) }] }] },
   }))
   for (const provider of ['claude', 'openai']) {
-    assert.deepEqual(await askProvider(provider, { prompt: 'Review.' }), value)
+    assert.deepEqual(
+      await askProvider(
+        provider,
+        { prompt: 'Review.' },
+        { apiKey: 'personal-api-key-for-tests', model: 'personal-model' }
+      ),
+      value
+    )
   }
 })
 

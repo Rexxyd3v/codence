@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import { askProvider, providerOptions } from '../services/assistant.js'
+import { askProvider, providerOptions, validateProviderKey } from '../services/assistant.js'
 import {
   checkProjectSize,
   draftFields,
@@ -12,7 +12,12 @@ import { can, requirePermission } from '../services/permissions.js'
 import { fail, field } from '../services/validation.js'
 import { buildProjectContext, isPrivateSource } from '../services/projectContext.js'
 
-export function assistantRoutes(store, authenticate, ask = askProvider) {
+export function assistantRoutes(
+  store,
+  authenticate,
+  ask = askProvider,
+  validateKey = validateProviderKey
+) {
   const router = Router()
   const limit = rateLimit({
     windowMs: 60_000,
@@ -20,19 +25,75 @@ export function assistantRoutes(store, authenticate, ask = askProvider) {
     keyGenerator: request => request.identity.id,
     message: { error: 'Too many AI requests. Try again in a minute.' },
   })
+  const settingsLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 15,
+    keyGenerator: request => request.identity.id,
+    message: { error: 'Too many settings requests. Try again in a minute.' },
+  })
+
+  async function personalCredentials(user) {
+    if (user.provider === 'gemini') return {}
+    const saved = await store.aiCredential(user.id, user.provider)
+    if (!saved)
+      fail(
+        400,
+        'Add your own API key for this provider in AI settings, or use the default Gemini assistant.'
+      )
+    return saved
+  }
 
   router.get('/ai/settings', authenticate, async (request, response) => {
     const user = await store.syncUser(request.identity)
-    response.json({ provider: user.provider, providers: providerOptions() })
+    response.json({
+      provider: user.provider,
+      providers: providerOptions(await store.aiCredentials(request.identity.id)),
+    })
   })
-  router.put('/ai/settings', authenticate, async (request, response) => {
+  router.put('/ai/settings', authenticate, settingsLimit, async (request, response) => {
     const provider = request.body?.provider
     if (!providerOptions().some(entry => entry.id === provider))
       fail(400, 'Choose a supported AI provider.')
     await store.syncUser(request.identity)
-    await store.setProvider(request.identity.id, provider)
-    response.json({ provider, providers: providerOptions() })
+    if (provider === 'gemini') await store.setProvider(request.identity.id, provider)
+    else {
+      if (request.body?.apiKey != null && typeof request.body.apiKey !== 'string')
+        fail(400, 'Enter a valid API key.')
+      const suppliedKey = request.body?.apiKey?.trim()
+      // A replacement must work even if the old encrypted value is unreadable.
+      const saved = suppliedKey ? null : await store.aiCredential(request.identity.id, provider)
+      const apiKey = suppliedKey ? suppliedKey : saved?.apiKey
+      const model =
+        field(request.body?.model, 'Model ID', 120, false) ||
+        saved?.model ||
+        providerOptions(await store.aiCredentials(request.identity.id)).find(
+          option => option.id === provider
+        ).model
+      await validateKey(provider, apiKey, model)
+      await store.saveAiCredential(request.identity.id, provider, apiKey, model)
+    }
+    response.json({
+      provider,
+      providers: providerOptions(await store.aiCredentials(request.identity.id)),
+    })
   })
+
+  router.delete(
+    '/ai/settings/credentials/:provider',
+    authenticate,
+    settingsLimit,
+    async (request, response) => {
+      const provider = request.params.provider
+      if (!['claude', 'openai'].includes(provider))
+        fail(400, 'Only personal Claude and OpenAI keys can be removed.')
+      await store.removeAiCredential(request.identity.id, provider)
+      const user = await store.syncUser(request.identity)
+      response.json({
+        provider: user.provider,
+        providers: providerOptions(await store.aiCredentials(request.identity.id)),
+      })
+    }
+  )
 
   router.post('/ai/projects/:id/ask', authenticate, limit, async (request, response) => {
     const identity = request.identity
@@ -47,7 +108,11 @@ export function assistantRoutes(store, authenticate, ask = askProvider) {
       if (!context.sources.length)
         fail(400, 'This project has no published source that can be sent to AI.')
       const user = await store.syncUser(identity)
-      const result = await ask(user.provider, { prompt, project: context })
+      const result = await ask(
+        user.provider,
+        { prompt, project: context },
+        await personalCredentials(user)
+      )
       requirePermission(await store.get(project.id), identity, 'ai.ask')
       return response.json({ answer: result.answer, coverage: context.coverage })
     }
@@ -59,7 +124,11 @@ export function assistantRoutes(store, authenticate, ask = askProvider) {
     if (Buffer.byteLength(current.content) > 60_000)
       fail(400, 'Choose a file smaller than 60 KB for AI review.')
     const user = await store.syncUser(identity)
-    const result = await ask(user.provider, { prompt, path, content: current.content })
+    const result = await ask(
+      user.provider,
+      { prompt, path, content: current.content },
+      await personalCredentials(user)
+    )
     if (
       result.content == null ||
       result.content === current.content ||

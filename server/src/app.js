@@ -11,7 +11,12 @@ import { fail } from './services/validation.js'
 
 const clientBuild = fileURLToPath(new URL('../../client/dist/', import.meta.url))
 
-export function createApp({ store = mysqlStore, verifyToken = verifyFirebaseToken, ask } = {}) {
+export function createApp({
+  store = mysqlStore,
+  verifyToken = verifyFirebaseToken,
+  ask,
+  validateKey,
+} = {}) {
   const app = express()
   const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0)
   if (Number.isSafeInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', proxyHops)
@@ -30,7 +35,7 @@ export function createApp({ store = mysqlStore, verifyToken = verifyFirebaseToke
   app.use(express.json({ limit: '2mb' }))
   app.use('/api', healthRoutes)
   app.use('/api', accountRoutes(store, authenticate))
-  app.use('/api', assistantRoutes(store, authenticate, ask))
+  app.use('/api', assistantRoutes(store, authenticate, ask, validateKey))
   app.use('/api', notFound)
   app.use(express.static(clientBuild))
   app.use(notFound)

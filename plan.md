@@ -44,7 +44,7 @@ The backend uses separate relational tables for projects, members, tasks, files,
 | `files`, `file_versions` | File paths, current versions, previous code, who published each version, and when |
 | `change_drafts` | Manual uploads and AI edits waiting for review, plus the version each edit started from |
 | `tasks` | Task details, assignee, and status. A published file version can link to a task. |
-| `ai_settings` | Each student’s selected provider. Model IDs and keys come from server configuration. |
+| `ai_settings`, `ai_credentials` | Each student’s selected provider and encrypted personal Claude/OpenAI keys with their chosen model. Gemini uses Codence’s shared server key by default. |
 | `project_activity`, `file_path_counters` | Recent publishing activity and next version numbers for removed paths |
 
 Use three roles to start. **Owners** manage members, **editors** work on files and tasks, and **viewers** can review project content. Express checks the user’s role before every project action.
@@ -54,7 +54,7 @@ Use three roles to start. **Owners** manage members, **editors** work on files a
 - **New file.** Check the full path within the project. If `src/Login.jsx` already exists, prompt the student to rename the upload or choose **Upload New Version**. Enforce this rule in MySQL so it works even if two people upload at the same time.
 - **New version from VS Code.** Ask the student which version they worked from. If a teammate has already published a newer version, keep the upload as a draft. Show **the version they started from**, **the latest team version**, and **their draft** so they can resolve the differences.
 - **Publishing and restoring.** Express checks the latest version again when the student publishes. The check and save happen in one database transaction so a simultaneous edit cannot overwrite someone else’s work. Restoring an old version creates a new history entry. [MySQL locking reads](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html)
-- **AI edits.** The student selects a file and asks for an explanation or edit. **Google Gemini is the default provider.** Students can connect Claude or OpenAI with their own API key. Express sends the selected file to the chosen provider and keeps API keys on the server. The student reviews the proposed edit, then publishes it through the same version checks as a manual upload.
+- **AI edits.** The student selects a file and asks for an explanation or edit. **Google Gemini is the default provider and uses the Codence owner’s server key.** Students can connect Anthropic Claude or OpenAI with their own API key in **Settings → Manage providers**. Personal keys are validated, encrypted in `ai_credentials`, scoped to the signed-in account, and never returned to the client. Alternative providers never use another user’s key or a shared server key. Removing the selected personal connection restores Gemini. The student reviews a proposed edit, then publishes it through the same version checks as a manual upload.
 
 ## 5. Build order
 

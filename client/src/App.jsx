@@ -63,6 +63,10 @@ export default function App() {
   const [liveProjects, setLiveProjects] = useState([])
   const [liveProjectId, setLiveProjectId] = useState('')
   const [liveProvider, setLiveProvider] = useState('gemini')
+  const [aiSettings, setAiSettings] = useState(null)
+  const [loadingAiSettings, setLoadingAiSettings] = useState(false)
+  const [aiSettingsError, setAiSettingsError] = useState('')
+  const [aiSettingsReload, setAiSettingsReload] = useState(0)
   const [loadingProjects, setLoadingProjects] = useState(false)
   const [activeAiChat, setActiveAiChat] = useState(null)
   const aiRequest = useRef(null)
@@ -141,6 +145,27 @@ export default function App() {
   )
     page = 'files'
   if (user && page === 'ai-edit' && !suggestion) page = 'ask-ai'
+  const viewingAiSettings = Boolean(user && ['ai-settings', 'provider'].includes(page))
+
+  useEffect(() => {
+    if (demoMode || !viewingAiSettings || !session.account) return
+    const controller = new AbortController()
+    setLoadingAiSettings(true)
+    setAiSettingsError('')
+    request('/ai/settings', { account: session.account, signal: controller.signal })
+      .then(result => {
+        if (controller.signal.aborted) return
+        setAiSettings(result)
+        setLiveProvider(result.provider)
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setAiSettingsError(error.message)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingAiSettings(false)
+      })
+    return () => controller.abort()
+  }, [viewingAiSettings, session.account, aiSettingsReload])
 
   useEffect(() => {
     document.documentElement.dataset.theme = displayedTheme
@@ -164,6 +189,8 @@ export default function App() {
 
   useEffect(() => {
     setActiveAiChat(null)
+    setAiSettings(null)
+    setAiSettingsError('')
     setChats({})
     return () => {
       aiRequest.current?.controller.abort()
@@ -875,7 +902,7 @@ export default function App() {
     setChats({ ...chats, [chatKey]: { messages, suggestion: null } })
   }
 
-  async function chooseProvider(label) {
+  async function chooseProvider(label, credentials = {}) {
     if (demoMode) {
       setProvider(label)
       return true
@@ -884,11 +911,27 @@ export default function App() {
       () =>
         api('/ai/settings', {
           method: 'PUT',
-          body: { provider: providerIds[providers.indexOf(label)] },
+          body: { provider: providerIds[providers.indexOf(label)], ...credentials },
         }),
       'Saving AI settings…'
     )
-    if (result) setLiveProvider(result.provider)
+    if (result) {
+      setLiveProvider(result.provider)
+      setAiSettings(result)
+    }
+    return Boolean(result)
+  }
+
+  async function removeProviderKey(label) {
+    const id = providerIds[providers.indexOf(label)]
+    const result = await perform(
+      () => api('/ai/settings/credentials/' + id, { method: 'DELETE' }),
+      'Removing saved API key…'
+    )
+    if (result) {
+      setLiveProvider(result.provider)
+      setAiSettings(result)
+    }
     return Boolean(result)
   }
 
@@ -1194,7 +1237,16 @@ export default function App() {
       break
     case 'ai-settings':
       screen = (
-        <AISettings provider={provider} chooseProvider={chooseProvider} go={go} demo={demoMode} />
+        <AISettings
+          provider={provider}
+          chooseProvider={chooseProvider}
+          go={go}
+          demo={demoMode}
+          settings={aiSettings}
+          loading={loadingAiSettings}
+          error={aiSettingsError}
+          retry={() => setAiSettingsReload(value => value + 1)}
+        />
       )
       break
     case 'provider':
@@ -1204,6 +1256,11 @@ export default function App() {
           chooseProvider={chooseProvider}
           go={go}
           demo={demoMode}
+          settings={aiSettings}
+          loading={loadingAiSettings}
+          error={aiSettingsError}
+          retry={() => setAiSettingsReload(value => value + 1)}
+          removeKey={removeProviderKey}
         />
       )
       break

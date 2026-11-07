@@ -1,5 +1,6 @@
 import { database } from './connection.js'
 import { fail } from '../services/validation.js'
+import { decryptAiKey, encryptAiKey } from '../services/aiKeys.js'
 import {
   deleteProjectRows,
   inTransaction,
@@ -96,6 +97,45 @@ export const store = {
       `,
       [id, provider, provider]
     )
+  },
+  async aiCredentials(id) {
+    const [rows] = await database().execute(
+      'SELECT provider, model FROM ai_credentials WHERE user_id = ?',
+      [id]
+    )
+    return rows
+  },
+  async aiCredential(id, provider) {
+    const [[row]] = await database().execute(
+      'SELECT encrypted_key, model FROM ai_credentials WHERE user_id = ? AND provider = ?',
+      [id, provider]
+    )
+    return row ? { apiKey: decryptAiKey(row.encrypted_key, id, provider), model: row.model } : null
+  },
+  async saveAiCredential(id, provider, apiKey, model) {
+    const encrypted = encryptAiKey(apiKey, id, provider)
+    await inTransaction(database(), async connection => {
+      await connection.execute(
+        'INSERT INTO ai_credentials (user_id, provider, encrypted_key, model) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE encrypted_key = ?, model = ?',
+        [id, provider, encrypted, model, encrypted, model]
+      )
+      await connection.execute(
+        'INSERT INTO ai_settings (user_id, provider) VALUES (?, ?) ON DUPLICATE KEY UPDATE provider = ?',
+        [id, provider, provider]
+      )
+    })
+  },
+  async removeAiCredential(id, provider) {
+    await inTransaction(database(), async connection => {
+      await connection.execute('DELETE FROM ai_credentials WHERE user_id = ? AND provider = ?', [
+        id,
+        provider,
+      ])
+      await connection.execute(
+        "UPDATE ai_settings SET provider = 'gemini' WHERE user_id = ? AND provider = ?",
+        [id, provider]
+      )
+    })
   },
   async list(id) {
     await projectDatabaseReady()

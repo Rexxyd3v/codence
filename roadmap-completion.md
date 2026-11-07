@@ -59,7 +59,9 @@ The backend reads and writes separate project, membership, task, file, version, 
 - [x] Save proposed edits as drafts and apply the same publish and conflict checks.
 - [x] Add request limits, provider timeouts, and error messages.
 - [ ] Supply a key and model ID for a provider and check live answers and draft creation.
-- [ ] Optional later work for per-account model selection and encrypted user-supplied keys. The MVP uses server-managed keys and model IDs.
+- [x] Use the owner’s Gemini key as the shared default, with no personal key required.
+- [x] Let each account connect Claude or OpenAI using its own key and model; validate access, encrypt stored keys, support replacement/removal, and keep credentials isolated between accounts.
+- [ ] Verify live Claude/OpenAI answers with a student’s valid personal API account. Automated checks use synthetic keys and mocked provider responses.
 
 ## 6. Validation and release
 
