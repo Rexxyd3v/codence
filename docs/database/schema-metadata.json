@@ -1,0 +1,1103 @@
+{
+  "capturedAt": "2026-11-08T09:16:40.878Z",
+  "columns": [
+    {
+      "tableName": "ai_credentials",
+      "name": "user_id",
+      "type": "varchar(128)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "ai_credentials",
+      "name": "provider",
+      "type": "enum('claude','openai')",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "ai_credentials",
+      "name": "encrypted_key",
+      "type": "text",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "ai_credentials",
+      "name": "model",
+      "type": "varchar(120)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "ai_credentials",
+      "name": "updated_at",
+      "type": "timestamp(3)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "DEFAULT_GENERATED on update CURRENT_TIMESTAMP(3)",
+      "defaultValue": "CURRENT_TIMESTAMP(3)",
+      "position": 5
+    },
+    {
+      "tableName": "ai_settings",
+      "name": "user_id",
+      "type": "varchar(128)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "ai_settings",
+      "name": "provider",
+      "type": "enum('gemini','claude','openai')",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": "gemini",
+      "position": 2
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "id",
+      "type": "varchar(64)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "path",
+      "type": "varchar(240)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "base_version",
+      "type": "int unsigned",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "content",
+      "type": "mediumtext",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 5
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "task_id",
+      "type": "varchar(32)",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 6
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "note",
+      "type": "varchar(300)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 7
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "author_id",
+      "type": "varchar(128)",
+      "nullable": "NO",
+      "columnKey": "MUL",
+      "extra": "",
+      "defaultValue": null,
+      "position": 8
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "submission_id",
+      "type": "char(36)",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 9
+    },
+    {
+      "tableName": "change_drafts",
+      "name": "review_comments",
+      "type": "json",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 10
+    },
+    {
+      "tableName": "codence_migrations",
+      "name": "name",
+      "type": "varchar(100)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "codence_migrations",
+      "name": "stage",
+      "type": "varchar(30)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "codence_migrations",
+      "name": "details",
+      "type": "json",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "file_path_counters",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "file_path_counters",
+      "name": "path",
+      "type": "varchar(240)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "file_path_counters",
+      "name": "next_version",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "file_versions",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "file_versions",
+      "name": "path",
+      "type": "varchar(240)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "file_versions",
+      "name": "version_number",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "file_versions",
+      "name": "content",
+      "type": "mediumtext",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "file_versions",
+      "name": "author_id",
+      "type": "varchar(128)",
+      "nullable": "YES",
+      "columnKey": "MUL",
+      "extra": "",
+      "defaultValue": null,
+      "position": 5
+    },
+    {
+      "tableName": "file_versions",
+      "name": "author_name",
+      "type": "varchar(100)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 6
+    },
+    {
+      "tableName": "file_versions",
+      "name": "published_at",
+      "type": "varchar(24)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 7
+    },
+    {
+      "tableName": "file_versions",
+      "name": "task_id",
+      "type": "varchar(32)",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 8
+    },
+    {
+      "tableName": "file_versions",
+      "name": "note",
+      "type": "varchar(300)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 9
+    },
+    {
+      "tableName": "file_versions",
+      "name": "request_id",
+      "type": "varchar(64)",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 10
+    },
+    {
+      "tableName": "file_versions",
+      "name": "review_comments",
+      "type": "json",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 11
+    },
+    {
+      "tableName": "files",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "files",
+      "name": "path",
+      "type": "varchar(240)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "files",
+      "name": "path_key",
+      "type": "varchar(240)",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "STORED GENERATED",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "project_activity",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "project_activity",
+      "name": "id",
+      "type": "char(36)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "project_activity",
+      "name": "path",
+      "type": "varchar(240)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "project_activity",
+      "name": "author_name",
+      "type": "varchar(100)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "project_activity",
+      "name": "published_at",
+      "type": "varchar(24)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 5
+    },
+    {
+      "tableName": "project_activity",
+      "name": "note",
+      "type": "varchar(300)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 6
+    },
+    {
+      "tableName": "project_activity",
+      "name": "action",
+      "type": "varchar(80)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 7
+    },
+    {
+      "tableName": "project_activity",
+      "name": "sort_order",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 8
+    },
+    {
+      "tableName": "project_audit",
+      "name": "id",
+      "type": "bigint unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "auto_increment",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "project_audit",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "MUL",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "project_audit",
+      "name": "actor_id",
+      "type": "varchar(128)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "project_audit",
+      "name": "action",
+      "type": "varchar(50)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "project_audit",
+      "name": "target",
+      "type": "varchar(240)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 5
+    },
+    {
+      "tableName": "project_audit",
+      "name": "details",
+      "type": "json",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 6
+    },
+    {
+      "tableName": "project_audit",
+      "name": "created_at",
+      "type": "timestamp(3)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "DEFAULT_GENERATED",
+      "defaultValue": "CURRENT_TIMESTAMP(3)",
+      "position": 7
+    },
+    {
+      "tableName": "project_invites",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "project_invites",
+      "name": "id",
+      "type": "char(36)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "project_invites",
+      "name": "token_hash",
+      "type": "char(64)",
+      "nullable": "NO",
+      "columnKey": "UNI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "project_invites",
+      "name": "email",
+      "type": "varchar(254)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "project_invites",
+      "name": "role",
+      "type": "enum('Editor','Viewer')",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 5
+    },
+    {
+      "tableName": "project_invites",
+      "name": "expires_at",
+      "type": "bigint unsigned",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 6
+    },
+    {
+      "tableName": "project_invites",
+      "name": "accepted",
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": "0",
+      "position": 7
+    },
+    {
+      "tableName": "project_invites",
+      "name": "permissions",
+      "type": "json",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 8
+    },
+    {
+      "tableName": "project_members",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "project_members",
+      "name": "user_id",
+      "type": "varchar(128)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "project_members",
+      "name": "role",
+      "type": "enum('Owner','Editor','Viewer')",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "project_members",
+      "name": "permissions",
+      "type": "json",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "projects",
+      "name": "id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "auto_increment",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "projects",
+      "name": "data",
+      "type": "json",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "projects",
+      "name": "updated_at",
+      "type": "timestamp(3)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "DEFAULT_GENERATED on update CURRENT_TIMESTAMP(3)",
+      "defaultValue": "CURRENT_TIMESTAMP(3)",
+      "position": 3
+    },
+    {
+      "tableName": "projects",
+      "name": "name",
+      "type": "varchar(80)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": "",
+      "position": 4
+    },
+    {
+      "tableName": "projects",
+      "name": "description",
+      "type": "varchar(300)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": "",
+      "position": 5
+    },
+    {
+      "tableName": "projects",
+      "name": "revision",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": "0",
+      "position": 6
+    },
+    {
+      "tableName": "projects",
+      "name": "next_task_number",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": "1",
+      "position": 7
+    },
+    {
+      "tableName": "projects",
+      "name": "legacy_id",
+      "type": "char(36)",
+      "nullable": "YES",
+      "columnKey": "UNI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 8
+    },
+    {
+      "tableName": "task_file_links",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "task_file_links",
+      "name": "task_id",
+      "type": "varchar(32)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "task_file_links",
+      "name": "path",
+      "type": "varchar(240)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "tasks",
+      "name": "project_id",
+      "type": "int unsigned",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "tasks",
+      "name": "id",
+      "type": "varchar(32)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "tasks",
+      "name": "title",
+      "type": "varchar(100)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "tasks",
+      "name": "description",
+      "type": "varchar(300)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "tasks",
+      "name": "status",
+      "type": "enum('To do','In progress','For review','Done')",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 5
+    },
+    {
+      "tableName": "tasks",
+      "name": "assignee_id",
+      "type": "varchar(128)",
+      "nullable": "YES",
+      "columnKey": "MUL",
+      "extra": "",
+      "defaultValue": null,
+      "position": 6
+    },
+    {
+      "tableName": "tasks",
+      "name": "task_comments",
+      "type": "json",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 7
+    },
+    {
+      "tableName": "users",
+      "name": "id",
+      "type": "varchar(128)",
+      "nullable": "NO",
+      "columnKey": "PRI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 1
+    },
+    {
+      "tableName": "users",
+      "name": "email",
+      "type": "varchar(254)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 2
+    },
+    {
+      "tableName": "users",
+      "name": "name",
+      "type": "varchar(100)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 3
+    },
+    {
+      "tableName": "users",
+      "name": "username",
+      "type": "varchar(30)",
+      "nullable": "YES",
+      "columnKey": "UNI",
+      "extra": "",
+      "defaultValue": null,
+      "position": 4
+    },
+    {
+      "tableName": "users",
+      "name": "provider",
+      "type": "varchar(20)",
+      "nullable": "NO",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": "gemini",
+      "position": 5
+    },
+    {
+      "tableName": "users",
+      "name": "photo_url",
+      "type": "mediumtext",
+      "nullable": "YES",
+      "columnKey": "",
+      "extra": "",
+      "defaultValue": null,
+      "position": 6
+    }
+  ],
+  "keys": [
+    {
+      "childTable": "ai_credentials",
+      "constraintName": "ai_credentials_ibfk_1",
+      "childColumn": "user_id",
+      "parentTable": "users",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "ai_settings",
+      "constraintName": "ai_settings_ibfk_1",
+      "childColumn": "user_id",
+      "parentTable": "users",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "change_drafts",
+      "constraintName": "change_drafts_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "projects",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "change_drafts",
+      "constraintName": "change_drafts_ibfk_2",
+      "childColumn": "project_id",
+      "parentTable": "tasks",
+      "parentColumn": "project_id",
+      "position": 1,
+      "deleteRule": "NO ACTION"
+    },
+    {
+      "childTable": "change_drafts",
+      "constraintName": "change_drafts_ibfk_2",
+      "childColumn": "task_id",
+      "parentTable": "tasks",
+      "parentColumn": "id",
+      "position": 2,
+      "deleteRule": "NO ACTION"
+    },
+    {
+      "childTable": "change_drafts",
+      "constraintName": "change_drafts_ibfk_3",
+      "childColumn": "author_id",
+      "parentTable": "users",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "file_path_counters",
+      "constraintName": "file_path_counters_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "projects",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "file_versions",
+      "constraintName": "file_versions_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "files",
+      "parentColumn": "project_id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "file_versions",
+      "constraintName": "file_versions_ibfk_1",
+      "childColumn": "path",
+      "parentTable": "files",
+      "parentColumn": "path",
+      "position": 2,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "file_versions",
+      "constraintName": "file_versions_ibfk_2",
+      "childColumn": "author_id",
+      "parentTable": "users",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "SET NULL"
+    },
+    {
+      "childTable": "file_versions",
+      "constraintName": "file_versions_ibfk_3",
+      "childColumn": "project_id",
+      "parentTable": "tasks",
+      "parentColumn": "project_id",
+      "position": 1,
+      "deleteRule": "NO ACTION"
+    },
+    {
+      "childTable": "file_versions",
+      "constraintName": "file_versions_ibfk_3",
+      "childColumn": "task_id",
+      "parentTable": "tasks",
+      "parentColumn": "id",
+      "position": 2,
+      "deleteRule": "NO ACTION"
+    },
+    {
+      "childTable": "files",
+      "constraintName": "files_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "projects",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "project_activity",
+      "constraintName": "project_activity_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "files",
+      "parentColumn": "project_id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "project_activity",
+      "constraintName": "project_activity_ibfk_1",
+      "childColumn": "path",
+      "parentTable": "files",
+      "parentColumn": "path",
+      "position": 2,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "project_invites",
+      "constraintName": "project_invites_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "projects",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "project_members",
+      "constraintName": "project_members_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "projects",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "project_members",
+      "constraintName": "project_members_ibfk_2",
+      "childColumn": "user_id",
+      "parentTable": "users",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "task_file_links",
+      "constraintName": "task_file_links_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "tasks",
+      "parentColumn": "project_id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "task_file_links",
+      "constraintName": "task_file_links_ibfk_1",
+      "childColumn": "task_id",
+      "parentTable": "tasks",
+      "parentColumn": "id",
+      "position": 2,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "task_file_links",
+      "constraintName": "task_file_links_ibfk_2",
+      "childColumn": "project_id",
+      "parentTable": "files",
+      "parentColumn": "project_id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "task_file_links",
+      "constraintName": "task_file_links_ibfk_2",
+      "childColumn": "path",
+      "parentTable": "files",
+      "parentColumn": "path",
+      "position": 2,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "tasks",
+      "constraintName": "tasks_ibfk_1",
+      "childColumn": "project_id",
+      "parentTable": "projects",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "CASCADE"
+    },
+    {
+      "childTable": "tasks",
+      "constraintName": "tasks_ibfk_2",
+      "childColumn": "assignee_id",
+      "parentTable": "users",
+      "parentColumn": "id",
+      "position": 1,
+      "deleteRule": "SET NULL"
+    }
+  ]
+}

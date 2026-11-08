@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
+import { isLocalInvitationLink } from '../data/invitationLink.js'
 
 const roles = [
   { name: 'Owner', icon: 'lock-card', description: 'Manage members, roles, files, and tasks.' },
@@ -280,33 +281,93 @@ export function Members({ project, go, user, manage }) {
   )
 }
 
-export function Invite({ project, go, invite }) {
+export function InvitationLinkResult({ invitation }) {
+  const input = useRef(null)
+  const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState('')
+
+  async function copyLink() {
+    setCopyError('')
+    try {
+      await navigator.clipboard.writeText(invitation.link)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+      input.current?.focus()
+      input.current?.select()
+      setCopyError('Select the link and copy it manually, then share it in Messenger.')
+    }
+  }
+
+  return (
+    <div className="stack-form invitation-result">
+      <div role="status"><h2>Invitation link ready</h2><p className="muted">Share this link with {invitation.email} through Messenger or any messaging app.</p></div>
+      <label>
+        Invitation link
+        <input ref={input} type="text" value={invitation.link} readOnly onFocus={event => event.currentTarget.select()} />
+      </label>
+      <Button kind="primary" icon={copied ? 'check' : 'link'} onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</Button>
+      {copied && <small role="status">Link copied. Paste it into your message.</small>}
+      {copyError && <small role="alert">{copyError}</small>}
+      <small>Expires in seven days. Your teammate must sign in with {invitation.email} to accept.</small>
+      {isLocalInvitationLink(invitation.link) && <p className="notice">This is a local link. It works on this computer while Codence is running. Use your deployed Codence address for teammates on other devices.</p>}
+    </div>
+  )
+}
+
+export function Invite({ project, go, invite, checkRecipient }) {
+  const [email, setEmail] = useState('')
+  const normalizedEmail = email.trim().toLowerCase()
+  const [recipient, setRecipient] = useState({ status: 'idle', email: '', message: '' })
   const [role, setRole] = useState('Editor')
   const [access, setAccess] = useState(defaultAccess)
   const [error, setError] = useState('')
-  const [link, setLink] = useState('')
+  const [invitation, setInvitation] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const accountFound = recipient.status === 'found' && recipient.email === normalizedEmail
+
+  useEffect(() => {
+    if (!checkRecipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setRecipient({ status: 'idle', email: normalizedEmail, message: '' })
+      return
+    }
+    const controller = new AbortController()
+    setRecipient({ status: 'checking', email: normalizedEmail, message: 'Checking Codence account…' })
+    const timer = setTimeout(async () => {
+      try {
+        await checkRecipient(normalizedEmail, controller.signal)
+        if (!controller.signal.aborted) setRecipient({ status: 'found', email: normalizedEmail, message: 'Codence account found.' })
+      } catch (error) {
+        if (!controller.signal.aborted) setRecipient({ status: 'error', email: normalizedEmail, message: error.message })
+      }
+    }, 500)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [normalizedEmail, checkRecipient])
 
   async function submit(event) {
     event.preventDefault()
     const email = new FormData(event.currentTarget).get('email').trim().toLowerCase()
+    if (checkRecipient && !accountFound) {
+      setError('Use an email registered with Codence before generating a link.')
+      return
+    }
     if (project.members.some(member => member.email.toLowerCase() === email)) {
       setError('This email is already in the project.')
       return
     }
     setBusy(true)
-    setLink('')
-    setCopied(false)
+    setInvitation(null)
     setError('')
-    const url = await invite({
-      name: email.split('@')[0].replace(/[._-]/g, ' ').trim() || email,
-      email,
-      role,
-      permissions: role === 'Editor' ? access : undefined,
-    })
-    if (url) setLink(url)
-    setBusy(false)
+    try {
+      const result = await invite({
+        email,
+        role,
+        permissions: role === 'Editor' ? access : undefined,
+      })
+      if (result?.link) setInvitation({ email, role, link: result.link })
+    } catch (error) {
+      setError(error.message || 'The invitation could not be created. Please try again.')
+    } finally { setBusy(false) }
   }
 
   return (
@@ -314,16 +375,23 @@ export function Invite({ project, go, invite }) {
       <Heading
         label="Project access"
         title="Invite a teammate"
-        description={`Give a groupmate access to ${project.name}.`}
+        description={`Create a link to join ${project.name}, then share it with your teammate.`}
       >
         <Button icon="back" onClick={() => go('members')}>
           Back to members
         </Button>
       </Heading>
       <form className="panel padded form-panel stack-form" onSubmit={submit}>
+        <fieldset className="stack-form invitation-fields" disabled={busy} onChange={() => setInvitation(null)}>
         <label>
-          Email
-          <input name="email" type="email" placeholder="teammate@example.com" required />
+          Teammate's email
+          <input name="email" type="email" placeholder="teammate@example.com" required maxLength={254}
+            className="invite-recipient-input" data-recipient-status={recipient.email === normalizedEmail ? recipient.status : undefined}
+            value={email} onChange={event => { setEmail(event.target.value); setError('') }}
+            aria-describedby="invite-recipient-status" aria-invalid={recipient.email === normalizedEmail && recipient.status === 'error' || undefined} />
+          <small>Use the email from their registered Codence account.</small>
+          <small id="invite-recipient-status" role={recipient.status === 'error' ? 'alert' : 'status'}
+            className={recipient.status === 'error' ? 'form-error' : undefined}>{recipient.email === normalizedEmail ? recipient.message : ''}</small>
         </label>
         <label>
           Access level
@@ -341,31 +409,12 @@ export function Invite({ project, go, invite }) {
         )}
         <div className="actions form-actions">
           <Button onClick={() => go('members')}>Back</Button>
-          <Button kind="primary" icon="invite" type="submit" busy={busy}>
-            {busy ? 'Creating…' : 'Create invite'}
+          <Button kind="primary" icon="link" type="submit" busy={busy} disabled={Boolean(checkRecipient && !accountFound)}>
+            {busy ? 'Generating…' : 'Generate invitation link'}
           </Button>
         </div>
-        {link && (
-          <div className="stack-form">
-            <label>
-              Invitation link
-              <input value={link} readOnly onFocus={event => event.target.select()} />
-            </label>
-            <small>Share this link with the invited person. It expires after seven days.</small>
-            <Button
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(link)
-                  setCopied(true)
-                } catch {
-                  setError('Select and copy the invitation link manually.')
-                }
-              }}
-            >
-              {copied ? 'Copied' : 'Copy link'}
-            </Button>
-          </div>
-        )}
+        </fieldset>
+        {invitation && <InvitationLinkResult key={invitation.link} invitation={invitation} />}
       </form>
     </>
   )

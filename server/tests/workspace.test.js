@@ -14,7 +14,11 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
     name: id,
     emailVerified: true,
   })
+  for (const id of ['viewer', 'editor', 'limited']) users.set(id, { ...identity(id), provider: 'gemini' })
   const store = {
+    async byEmail(email) {
+      return Array.from(users.values()).find(user => user.email === email)
+    },
     async syncUser(account) {
       if (!users.has(account.id)) users.set(account.id, { ...account, provider: 'gemini' })
       return users.get(account.id)

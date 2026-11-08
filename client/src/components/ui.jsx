@@ -11,7 +11,7 @@ export function Icon({ name, className = '' }) {
 export function Brand() {
   return (
     <span className="brand">
-      <AnimatedLogo />
+      <AnimatedLogo animated={false} />
       codence
     </span>
   )

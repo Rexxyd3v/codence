@@ -27,6 +27,23 @@
 .profile-links > * { @apply rounded px-2 py-1 text-left; }
 .profile-links a:hover, .profile-links button:hover { background: var(--soft); }
 .settings-page { @apply max-w-4xl; }
+.profile-photo-panel { margin-bottom: 20px; }
+.invitation-result { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.invitation-result h2 { font-size: 16px; }
+.invitation-fields { border: 0; padding: 0; margin: 0; min-width: 0; --recipient-found: #38ff87; --recipient-error: #ff536d; }
+:root[data-theme="light"] .invitation-fields { --recipient-found: #15803d; --recipient-error: #b91c1c; }
+.invitation-fields input.invite-recipient-input[data-recipient-status="found"] { border-color: var(--recipient-found); outline-color: var(--recipient-found); }
+.invitation-fields input.invite-recipient-input[data-recipient-status="error"] { border-color: var(--recipient-error); outline-color: var(--recipient-error); }
+.invitation-result input { width: 100%; min-width: 0; }
+.invitation-sender { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
+.invitation-sender .avatar { width: 44px; height: 44px; flex-shrink: 0; }
+.invitation-sender strong { display: block; overflow-wrap: anywhere; }
+.invitation-sender p { margin-top: 4px; font-size: 13px; }
+.invitation-result > div > p { margin-top: 6px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.profile-photo-details { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; }
+.profile-photo-preview .avatar { width: 80px; height: 80px; font-size: 24px; }
+.profile-photo-details > .stack-form { flex: 1; min-width: min(240px, 100%); }
+.profile-photo-details p { margin-top: 5px; font-size: 13px; line-height: 1.6; }
 .settings-page > section + section { @apply mt-4; }
 .settings-page h2 + p { @apply mt-1; font-size: 13px; }
 .theme-options { @apply grid grid-cols-2 gap-3; }

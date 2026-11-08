@@ -5,18 +5,8 @@ import { CodeBlock, CodeEditor } from '../components/Code.jsx'
 import { demoMode } from '../services/firebase.js'
 import { uploadLimits } from '../data/uploadLimits.js'
 import { readTextFile } from '../data/readTextFile.js'
-
-const generatedFolders = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next'])
-
-function skipFolderFile(file) {
-  const path = (file.webkitRelativePath || file.name).toLowerCase().split('/')
-  const name = path.pop()
-  return (
-    path.some(part => generatedFolders.has(part)) ||
-    name === '.env' ||
-    (name.startsWith('.env.') && name !== '.env.example')
-  )
-}
+import { skipFolderFile } from '../data/uploadSelection.js'
+import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
 
 export function TaskSelect({ tasks, value, onChange }) {
   return (
@@ -284,7 +274,7 @@ export function Upload({
           </p>
           {mode === 'new' && skipped > 0 && (
             <p className="muted" role="status">
-              Skipped {skipped} files from generated folders or local environment settings.
+              Skipped {skipped} generated files, virtual environment files, or local environment settings.
             </p>
           )}
           {mode === 'version' && (
@@ -495,12 +485,14 @@ export function ReviewUpload({
   submitDraft,
   publishSubmitted,
   readOnly,
+  postComment,
 }) {
   const latest = file?.versions[0]
   const conflict = (latest?.number ?? null) !== draft.base
   const starting = file?.versions.find(version => version.number === draft.base)
   const changes = compareCode(latest?.content || '', draft.content)
   const [resolved, setResolved] = useState(draft.content)
+  const [note, setNote] = useState(draft.note || '')
   const [message, setMessage] = useState('')
   const next = (latest?.number || 0) + 1
 
@@ -513,6 +505,8 @@ export function ReviewUpload({
             ? 'Review a newer version'
             : draft.submissionId
               ? 'Review submitted change'
+              : draft.note === 'AI-created file'
+                ? 'Review new file'
               : 'Review upload'
         }
         description={
@@ -520,7 +514,9 @@ export function ReviewUpload({
             ? 'Review the exact version submitted by the author.'
             : conflict
               ? 'Resolve overlapping changes before sending your update.'
-              : 'Check the uploaded content and link it to your work.'
+              : draft.note === 'AI-created file'
+                ? 'Review the AI-generated file before publishing or submitting it.'
+                : 'Check the uploaded content and link it to your work.'
         }
       >
         <Button icon="back" onClick={() => go('files')}>
@@ -568,7 +564,8 @@ export function ReviewUpload({
         <section className="panel diff-panel">
           <header>
             <strong>{conflict ? 'Your draft' : draft.path.split('/').at(-1)}</strong>
-            <small>Uploaded file</small>
+            <p className="file-path">{draft.path}</p>
+            <small>{draft.note === 'AI-created file' ? 'AI-generated draft' : 'Uploaded file'}</small>
           </header>
           <CodeBlock
             content={draft.content}
@@ -592,6 +589,21 @@ export function ReviewUpload({
           />
         </section>
       )}
+      {!readOnly && <section className="panel padded stack-form review-author-note">
+        <label>What changed and why
+          <textarea value={note} onChange={event => setNote(event.target.value)} rows={3} maxLength={300} placeholder="Describe what you changed and why it was needed…" />
+          <small>This explanation is saved with the draft and published version. Up to 300 characters.</small>
+        </label>
+      </section>}
+      <ReviewDiscussion
+        members={project.members}
+        unavailable={project.reviewCommentsReady === false}
+        comments={draft.comments}
+        note={readOnly ? draft.note : undefined}
+        authorId={draft.authorId}
+        canComment={Boolean(postComment) && ((!readOnly && project.canDraft) || (readOnly && project.canPublish && draft.submissionId))}
+        onPost={content => postComment({ draft: { ...draft, note, content: resolved } }, content)}
+      />
       <div className="review-actions">
         {readOnly ? (
           <span className="muted">
@@ -620,7 +632,7 @@ export function ReviewUpload({
               <Button
                 icon="file-button"
                 onClick={async () => {
-                  if (await saveDraft({ ...draft, content: resolved }))
+                  if (await saveDraft({ ...draft, note, content: resolved }))
                     setMessage(demo ? 'Draft saved on this browser.' : 'Draft saved.')
                 }}
               >
@@ -632,6 +644,7 @@ export function ReviewUpload({
                   onClick={() =>
                     submitDraft({
                       ...draft,
+                      note,
                       base: conflict ? (latest?.number ?? null) : draft.base,
                       content: resolved,
                     })
@@ -654,6 +667,7 @@ export function ReviewUpload({
               onClick={() =>
                 publish({
                   ...draft,
+                  note,
                   base: conflict ? (latest?.number ?? null) : draft.base,
                   content: resolved,
                 })

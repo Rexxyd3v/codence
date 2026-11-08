@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { rateLimit } from 'express-rate-limit'
 import { emailAddress, fail, field, usernameValue } from '../services/validation.js'
 import { firebaseAdmin } from '../config/firebase.js'
+import { profilePhoto } from '../services/profilePhoto.js'
 
 export function accountRoutes(store, authenticate) {
   const router = Router()
@@ -80,7 +81,8 @@ export function accountRoutes(store, authenticate) {
 
   router.get('/me', authenticate, async (request, response) => {
     const profile = await store.syncUser(request.identity)
-    response.json({ ...profile, emailVerified: request.identity.emailVerified })
+    response.json({ ...profile, emailVerified: request.identity.emailVerified,
+      canUploadPhoto: request.identity.signInProvider !== 'google.com' })
   })
 
   router.patch('/me', authenticate, async (request, response) => {
@@ -92,6 +94,19 @@ export function accountRoutes(store, authenticate) {
       if (error.code === 'ER_DUP_ENTRY') fail(409, 'That username is already taken.')
       throw error
     }
+  })
+  router.put('/me/photo', authenticate, limit, async (request, response) => {
+    if (request.identity.signInProvider === 'google.com')
+      fail(403, 'This account uses its Google profile photo.')
+    const photoURL = profilePhoto(request.body?.photoURL)
+    await store.syncUser(request.identity)
+    response.json(await store.updateProfilePhoto(request.identity.id, photoURL))
+  })
+  router.delete('/me/photo', authenticate, limit, async (request, response) => {
+    if (request.identity.signInProvider === 'google.com')
+      fail(403, 'This account uses its Google profile photo.')
+    await store.syncUser(request.identity)
+    response.json(await store.updateProfilePhoto(request.identity.id, null))
   })
   return router
 }

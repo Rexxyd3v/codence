@@ -102,17 +102,41 @@ export function assistantRoutes(
     const prompt = field(request.body?.prompt, 'Prompt', 1000)
     const scope = request.body?.scope ?? 'file'
     if (!['project', 'file'].includes(scope)) fail(400, 'Choose Whole project or Single file.')
+    async function respondWithNewFile(result, coverage) {
+      const saved = await store.change(project.id, fresh => {
+        requirePermission(fresh, identity, 'ai.ask')
+        requirePermission(fresh, identity, 'files.draft')
+        const path = filePath(result.newFile.path)
+        const key = path.toLowerCase()
+        if (fresh.files.some(file => {
+          const other = file.path.toLowerCase()
+          return other === key || other.startsWith(key + '/') || key.startsWith(other + '/')
+        })) fail(409, 'A file or folder already uses the proposed path. Ask AI to use a new path.')
+        const draft = draftFields(fresh, {
+          path, base: null, content: result.newFile.content, note: 'AI-created file',
+        }, identity)
+        saveDraft(fresh, draft)
+        checkProjectSize(fresh)
+        return draft.id
+      })
+      return response.json({
+        answer: result.answer, coverage, draftId: saved.result, draftKind: 'new-file',
+        project: publicProject(saved.project, identity),
+      })
+    }
     if (scope === 'project') {
-      if (!project.files.length) fail(400, 'Publish a file before analyzing the project.')
+      if (!project.files.length && !can(member, 'files.draft'))
+        fail(400, 'Publish a file before analyzing the project.')
       const context = buildProjectContext(project, prompt)
-      if (!context.sources.length)
+      if (project.files.length && !context.sources.length)
         fail(400, 'This project has no published source that can be sent to AI.')
       const user = await store.syncUser(identity)
       const result = await ask(
         user.provider,
-        { prompt, project: context },
+        { prompt, project: context, allowCreate: can(member, 'files.draft') },
         await personalCredentials(user)
       )
+      if (result.newFile) return respondWithNewFile(result, context.coverage)
       requirePermission(await store.get(project.id), identity, 'ai.ask')
       return response.json({ answer: result.answer, coverage: context.coverage })
     }
@@ -126,9 +150,10 @@ export function assistantRoutes(
     const user = await store.syncUser(identity)
     const result = await ask(
       user.provider,
-      { prompt, path, content: current.content },
+      { prompt, path, content: current.content, allowCreate: can(member, 'files.draft') },
       await personalCredentials(user)
     )
+    if (result.newFile) return respondWithNewFile(result)
     if (
       result.content == null ||
       result.content === current.content ||

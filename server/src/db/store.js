@@ -50,6 +50,10 @@ export const store = {
     )
     return rows[0]
   },
+  async byEmail(email) {
+    const [rows] = await database().execute('SELECT id, email FROM users WHERE email = ? LIMIT 1', [email])
+    return rows[0]
+  },
   async byUsername(username) {
     const [rows] = await database().execute('SELECT id, email FROM users WHERE username = ?', [
       username,
@@ -65,6 +69,8 @@ export const store = {
     ])
   },
   async syncUser(identity) {
+    const photo = !identity.signInProvider || identity.signInProvider === 'google.com'
+      ? identity.photoURL || null : null
     await database().execute(
       `
         INSERT INTO users (id, email, name, photo_url)
@@ -77,15 +83,29 @@ export const store = {
         identity.id,
         identity.email,
         identity.name,
-        identity.photoURL || null,
+        photo,
         identity.email,
-        identity.photoURL || null,
+        photo,
       ]
     )
     return this.user(identity.id)
   },
   async updateProfile(id, username) {
     await database().execute('UPDATE users SET username = ? WHERE id = ?', [username, id])
+    return this.user(id)
+  },
+  async updateProfilePhoto(id, photoURL) {
+    if (photoURL) {
+      const [[column]] = await database().query("SELECT CHARACTER_MAXIMUM_LENGTH AS capacity FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'photo_url'")
+      if (!column || Number(column.capacity) < photoURL.length)
+        fail(503, 'Profile photo uploads need a workspace database update.')
+    }
+    await inTransaction(database(), async connection => {
+      await connection.execute(
+        'UPDATE projects SET revision = revision + 1, updated_at = updated_at WHERE id IN (SELECT project_id FROM project_members WHERE user_id = ?)', [id]
+      )
+      await connection.execute('UPDATE users SET photo_url = ? WHERE id = ?', [photoURL, id])
+    })
     return this.user(id)
   },
   async setProvider(id, provider) {

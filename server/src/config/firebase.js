@@ -52,5 +52,6 @@ export async function verifyFirebaseToken(token) {
     name: (decoded.name?.trim() || decoded.email.split('@')[0]).slice(0, 100),
     photoURL: googlePhotoURL(decoded.picture),
     emailVerified: Boolean(decoded.email_verified),
+    signInProvider: decoded.firebase?.sign_in_provider || '',
   }
 }

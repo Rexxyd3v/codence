@@ -4,6 +4,7 @@ import { statuses } from '../data/demo.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import TaskLinkedFiles from '../components/tasks/TaskLinkedFiles.jsx'
 import { linkedTaskFiles } from '../data/taskFiles.js'
+import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
 
 const statusStyles = {
   'To do': 'todo',
@@ -15,7 +16,7 @@ const statusStyles = {
 function TaskStatus({ status }) {
   return (
     <span className={'task-status status-' + statusStyles[status]}>
-      <span className="task-status-dot" />
+      <span className="task-status-dot" aria-hidden="true" />
       {status}
     </span>
   )
@@ -245,7 +246,7 @@ export function Tasks({ project, user, go, openTask }) {
             .map(status => {
               const tasks = visibleTasks.filter(task => task.status === status)
               return (
-                <section className="task-column" key={status} aria-label={status}>
+                <section className={'task-column task-column-' + statusStyles[status]} key={status} aria-label={status}>
                   <div className="task-column-heading">
                     <h2>
                       <TaskStatus status={status} />
@@ -258,7 +259,13 @@ export function Tasks({ project, user, go, openTask }) {
                         <TaskCard key={task.id} task={task} project={project} openTask={openTask} />
                       ))
                     ) : (
-                      <p className="task-column-empty">No tasks here yet</p>
+                      <div className="task-column-empty">
+                        <span className={'task-empty-marker status-' + statusStyles[status]} aria-hidden="true">
+                          <span className="task-status-dot" />
+                        </span>
+                        <strong>{status === 'Done' ? 'No completed tasks' : status === 'In progress' ? 'Nothing in progress' : status === 'For review' ? 'Nothing to review' : 'No tasks to do'}</strong>
+                        <span>{status === 'Done' ? 'Finished work will appear here.' : status === 'To do' ? 'Your team’s next steps will appear here.' : `Move a task to ${status.toLowerCase()} to see it here.`}</span>
+                      </div>
                     )}
                   </div>
                 </section>
@@ -281,6 +288,7 @@ export function TaskForm({
   demo,
   reviewUpload,
   linkFiles,
+  postComment,
 }) {
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState(false)
@@ -415,6 +423,20 @@ export function TaskForm({
             </div>
           </div>
         </form>
+        <div className="task-detail-aside">
+        {task && <ReviewDiscussion
+          members={project.members}
+          title="Task discussion" comments={task.comments}
+          unavailable={project.taskCommentsReady === false}
+          authorId={demo ? project.members.find(member => member.name === task.assignee)?.email : task.assigneeId}
+          authorLabel="Assignee" otherLabel="Member" commentLabel="Add a task comment"
+          placeholder="Share what you changed, ask a question, or leave feedback…"
+          emptyText="Explain your changes or ask for feedback here. You can comment even without a linked file."
+          savedText="Comments are saved with this task."
+          accessText="The assigned member and members with task management or review access can comment."
+          canComment={canManage || project.canPublish || (project.canUpdateAssigned && (demo ? task.assignee === user.name : task.assigneeId === user.id))}
+          onPost={content => postComment(task.id, content)}
+        />}
         <TaskLinkedFiles
           task={task}
           project={project}
@@ -427,6 +449,7 @@ export function TaskForm({
           onAttachmentsChange={!task ? setAttachments : undefined}
           onReadingChange={setReadingAttachment}
         />
+        </div>
       </div>
       {removing && project.canDeleteTasks && task && (
         <ConfirmDialog

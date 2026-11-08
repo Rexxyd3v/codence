@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3300" height="2350" viewBox="0 0 3300 2350" role="img" aria-label="Tasks, files and their links"><style>
+text{font-family:Arial,Helvetica,sans-serif;fill:#18181b} .title{font-size:38px;font-weight:700;letter-spacing:-.5px}
+.subtitle{font-size:23px;fill:#52525b}.legend{font-size:19px;fill:#3f3f46}.entity{fill:#f4f4f5;stroke:#27272a;stroke-width:2.4}
+.entity-name{font-size:24px;font-weight:700}.attribute{fill:white;stroke:#52525b;stroke-width:1.8}.attribute-name{font-size:19px}
+.key{text-decoration:underline;font-weight:700}.derived{stroke-dasharray:7 5}.attribute-line{fill:none;stroke:#a1a1aa;stroke-width:1.5}
+.relationship-line{fill:none;stroke:#3f3f46;stroke-width:2.2;stroke-linejoin:round}.diamond{fill:white;stroke:#27272a;stroke-width:2.3}
+.relationship-name{font-size:19px;font-weight:600}.count{font-size:21px;font-weight:700;paint-order:stroke;stroke:white;stroke-width:8px;stroke-linejoin:round}
+.context-label{font-size:18px;fill:#71717a}.footer{font-size:19px;fill:#52525b}.section{font-size:21px;font-weight:700}
+</style><rect width="100%" height="100%" fill="white"/><text x="75" y="64" class="title" text-anchor="start" dominant-baseline="middle">02 / Tasks, files and their links</text>
+<text x="75" y="111" class="subtitle" text-anchor="start" dominant-baseline="middle">Continue from projects to tasks and files. task_file_links connects the two.</text>
+<rect x="75" y="150" width="94" height="39" class="entity"/>
+<text x="186" y="171" class="legend" text-anchor="start" dominant-baseline="middle">Entity / table</text>
+<ellipse cx="572" cy="171" rx="57" ry="24" class="attribute"/>
+<text x="648" y="171" class="legend" text-anchor="start" dominant-baseline="middle">Attribute / column</text>
+<polygon points="1065,145 1110,171 1065,197 1020,171" class="diamond"/>
+<text x="1135" y="171" class="legend" text-anchor="start" dominant-baseline="middle">Relationship</text>
+<text x="1535" y="171" class="legend key" text-anchor="middle" dominant-baseline="middle">id</text>
+<text x="1580" y="171" class="legend" text-anchor="start" dominant-baseline="middle">Underlined = primary key</text>
+<text x="1990" y="171" class="legend" text-anchor="start" dominant-baseline="middle">(FK) = foreign key</text>
+<text x="2350" y="171" class="legend" text-anchor="start" dominant-baseline="middle">1 = one   0..1 = optional one   0..N = many</text>
+<path d="M75 222 H3225" stroke="#d4d4d8" stroke-width="2"/>
+<polyline points="2455,500 3150,500 3150,1121" class="relationship-line"/>
+<polyline points="3150,1229 3150,1850 2455,1850" class="relationship-line"/>
+<polygon points="3150,1121 3240,1175 3150,1229 3060,1175" class="diamond"/>
+<text x="3150" y="1163" class="relationship-name" text-anchor="middle" dominant-baseline="middle">tracks</text>
+<text x="3150" y="1188" class="relationship-name" text-anchor="middle" dominant-baseline="middle">path</text>
+<text x="3180" y="528" class="count" text-anchor="middle" dominant-baseline="middle">1</text>
+<text x="3186" y="1826" class="count" text-anchor="middle" dominant-baseline="middle">0..N</text>
+<polyline points="2455,500 2900,500 2900,746" class="relationship-line"/>
+<polyline points="2900,854 2900,1100 2455,1100" class="relationship-line"/>
+<polygon points="2900,746 2990,800 2900,854 2810,800" class="diamond"/>
+<text x="2900" y="788" class="relationship-name" text-anchor="middle" dominant-baseline="middle">contains</text>
+<text x="2900" y="813" class="relationship-name" text-anchor="middle" dominant-baseline="middle">file</text>
+<text x="2930" y="528" class="count" text-anchor="middle" dominant-baseline="middle">1</text>
+<text x="2936" y="1076" class="count" text-anchor="middle" dominant-baseline="middle">0..N</text>
+<polyline points="545,1100 150,1100 150,1421" class="relationship-line"/>
+<polyline points="150,1529 150,1850 545,1850" class="relationship-line"/>
+<polygon points="150,1421 240,1475 150,1529 60,1475" class="diamond"/>
+<text x="150" y="1463" class="relationship-name" text-anchor="middle" dominant-baseline="middle">links</text>
+<text x="150" y="1488" class="relationship-name" text-anchor="middle" dominant-baseline="middle">task</text>
+<text x="180" y="1128" class="count" text-anchor="middle" dominant-baseline="middle">1</text>
+<text x="186" y="1826" class="count" text-anchor="middle" dominant-baseline="middle">0..N</text>
+<polyline points="2145,1100 1500,1100 1500,1421" class="relationship-line"/>
+<polyline points="1500,1529 1500,1850 855,1850" class="relationship-line"/>
+<polygon points="1500,1421 1590,1475 1500,1529 1410,1475" class="diamond"/>
+<text x="1500" y="1463" class="relationship-name" text-anchor="middle" dominant-baseline="middle">links</text>
+<text x="1500" y="1488" class="relationship-name" text-anchor="middle" dominant-baseline="middle">file</text>
+<text x="1530" y="1128" class="count" text-anchor="middle" dominant-baseline="middle">1</text>
+<text x="1536" y="1826" class="count" text-anchor="middle" dominant-baseline="middle">0..N</text>
+<polyline points="2145,500 1500,500 1500,746" class="relationship-line"/>
+<polyline points="1500,854 1500,1100 855,1100" class="relationship-line"/>
+<polygon points="1500,746 1590,800 1500,854 1410,800" class="diamond"/>
+<text x="1500" y="788" class="relationship-name" text-anchor="middle" dominant-baseline="middle">contains</text>
+<text x="1500" y="813" class="relationship-name" text-anchor="middle" dominant-baseline="middle">task</text>
+<text x="1530" y="528" class="count" text-anchor="middle" dominant-baseline="middle">1</text>
+<text x="1536" y="1076" class="count" text-anchor="middle" dominant-baseline="middle">0..N</text>
+<polyline points="545,500 150,500 150,746" class="relationship-line"/>
+<polyline points="150,854 150,1100 545,1100" class="relationship-line"/>
+<polygon points="150,746 240,800 150,854 60,800" class="diamond"/>
+<text x="150" y="788" class="relationship-name" text-anchor="middle" dominant-baseline="middle">assigned</text>
+<text x="150" y="813" class="relationship-name" text-anchor="middle" dominant-baseline="middle">to</text>
+<text x="180" y="528" class="count" text-anchor="middle" dominant-baseline="middle">0..1</text>
+<text x="186" y="1076" class="count" text-anchor="middle" dominant-baseline="middle">0..N</text>
+<polyline points="700,500 700,320" class="attribute-line"/>
+<ellipse cx="700" cy="320" rx="92" ry="29" class="attribute"/>
+<text x="700" y="320" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">id</text>
+<rect x="545" y="465" width="310" height="70" class="entity"/>
+<text x="700" y="500" class="entity-name" text-anchor="middle" dominant-baseline="middle">01  users</text>
+<text x="700" y="570" class="context-label" text-anchor="middle" dominant-baseline="middle">Context entity — attributes on its main sheet</text>
+<polyline points="2300,500 2300,320" class="attribute-line"/>
+<ellipse cx="2300" cy="320" rx="92" ry="29" class="attribute"/>
+<text x="2300" y="320" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">id</text>
+<rect x="2145" y="465" width="310" height="70" class="entity"/>
+<text x="2300" y="500" class="entity-name" text-anchor="middle" dominant-baseline="middle">02  projects</text>
+<text x="2300" y="570" class="context-label" text-anchor="middle" dominant-baseline="middle">Context entity — attributes on its main sheet</text>
+<polyline points="700,1100 342.917,1038.44" class="attribute-line"/>
+<polyline points="700,1100 549.49,934.721" class="attribute-line"/>
+<polyline points="700,1100 850.51,934.721" class="attribute-line"/>
+<polyline points="700,1100 1057.08,1038.44" class="attribute-line"/>
+<polyline points="700,1100 1057.08,1161.56" class="attribute-line"/>
+<polyline points="700,1100 700,1280" class="attribute-line"/>
+<polyline points="700,1100 342.917,1161.56" class="attribute-line"/>
+<ellipse cx="342.917" cy="1038.44" rx="92" ry="29" class="attribute"/>
+<text x="342.917" y="1038.44" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">project_id (FK)</text>
+<ellipse cx="549.49" cy="934.721" rx="92" ry="29" class="attribute"/>
+<text x="549.49" y="934.721" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">id</text>
+<ellipse cx="850.51" cy="934.721" rx="92" ry="29" class="attribute"/>
+<text x="850.51" y="934.721" class="attribute-name" text-anchor="middle" dominant-baseline="middle">title</text>
+<ellipse cx="1057.08" cy="1038.44" rx="92" ry="29" class="attribute"/>
+<text x="1057.08" y="1038.44" class="attribute-name" text-anchor="middle" dominant-baseline="middle">description</text>
+<ellipse cx="1057.08" cy="1161.56" rx="92" ry="29" class="attribute"/>
+<text x="1057.08" y="1161.56" class="attribute-name" text-anchor="middle" dominant-baseline="middle">status</text>
+<ellipse cx="700" cy="1280" rx="92" ry="29" class="attribute"/>
+<text x="700" y="1280" class="attribute-name" text-anchor="middle" dominant-baseline="middle">assignee_id (FK)</text>
+<ellipse cx="342.917" cy="1161.56" rx="92" ry="29" class="attribute"/>
+<text x="342.917" y="1161.56" class="attribute-name" text-anchor="middle" dominant-baseline="middle">task_comments</text>
+<rect x="545" y="1065" width="310" height="70" class="entity"/>
+<text x="700" y="1100" class="entity-name" text-anchor="middle" dominant-baseline="middle">05  tasks</text>
+<polyline points="2300,1100 1942.92,1038.44" class="attribute-line"/>
+<polyline points="2300,1100 2657.08,1038.44" class="attribute-line"/>
+<polyline points="2300,1100 2300,1280" class="attribute-line"/>
+<ellipse cx="1942.92" cy="1038.44" rx="92" ry="29" class="attribute"/>
+<text x="1942.92" y="1038.44" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">project_id (FK)</text>
+<ellipse cx="2657.08" cy="1038.44" rx="92" ry="29" class="attribute"/>
+<text x="2657.08" y="1038.44" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">path</text>
+<ellipse cx="2300" cy="1280" rx="92" ry="29" class="attribute derived"/>
+<text x="2300" y="1280" class="attribute-name" text-anchor="middle" dominant-baseline="middle">path_key</text>
+<rect x="2145" y="1065" width="310" height="70" class="entity"/>
+<text x="2300" y="1100" class="entity-name" text-anchor="middle" dominant-baseline="middle">06  files</text>
+<polyline points="700,1850 342.917,1788.44" class="attribute-line"/>
+<polyline points="700,1850 1057.08,1788.44" class="attribute-line"/>
+<polyline points="700,1850 700,2030" class="attribute-line"/>
+<ellipse cx="342.917" cy="1788.44" rx="92" ry="29" class="attribute"/>
+<text x="342.917" y="1788.44" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">project_id (FK)</text>
+<ellipse cx="1057.08" cy="1788.44" rx="92" ry="29" class="attribute"/>
+<text x="1057.08" y="1788.44" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">task_id (FK)</text>
+<ellipse cx="700" cy="2030" rx="92" ry="29" class="attribute"/>
+<text x="700" y="2030" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">path (FK)</text>
+<rect x="545" y="1815" width="310" height="70" class="entity"/>
+<text x="700" y="1850" class="entity-name" text-anchor="middle" dominant-baseline="middle">07  task_file_links</text>
+<polyline points="2300,1850 1942.92,1788.44" class="attribute-line"/>
+<polyline points="2300,1850 2657.08,1788.44" class="attribute-line"/>
+<polyline points="2300,1850 2300,2030" class="attribute-line"/>
+<ellipse cx="1942.92" cy="1788.44" rx="92" ry="29" class="attribute"/>
+<text x="1942.92" y="1788.44" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">project_id (FK)</text>
+<ellipse cx="2657.08" cy="1788.44" rx="92" ry="29" class="attribute"/>
+<text x="2657.08" y="1788.44" class="attribute-name key" text-anchor="middle" dominant-baseline="middle">path</text>
+<ellipse cx="2300" cy="2030" rx="92" ry="29" class="attribute"/>
+<text x="2300" y="2030" class="attribute-name" text-anchor="middle" dominant-baseline="middle">next_version</text>
+<rect x="2145" y="1815" width="310" height="70" class="entity"/>
+<text x="2300" y="1850" class="entity-name" text-anchor="middle" dominant-baseline="middle">08  file_path_counters</text>
+<path d="M75 2225 H3225" stroke="#d4d4d8" stroke-width="2"/>
+<text x="75" y="2267" class="footer" text-anchor="start" dominant-baseline="middle">Numbers guide reading order. PKs with multiple underlined attributes are composite keys. Dashed oval = generated attribute.</text>
+<text x="75" y="2305" class="footer" text-anchor="start" dominant-baseline="middle">Schema: 15 tables / 88 columns / 18 declared FK constraints. JSON values remain single stored attributes. Source: MySQL schema, 8 November 2026.</text></svg>

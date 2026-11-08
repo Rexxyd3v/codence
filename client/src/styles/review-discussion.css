@@ -1,0 +1,25 @@
+.review-discussion { margin-top: 22px; padding: 22px; }
+.review-discussion > .panel-heading { margin-bottom: 16px; }
+.review-discussion > .panel-heading h2 { font-size: 16px; }
+.review-discussion > .panel-heading > span { font-size: 12px; }
+.review-change-note { margin-bottom: 18px; padding: 14px 16px; border-left: 2px solid var(--muted); background: var(--page); border-radius: 0 6px 6px 0; }
+.review-change-note > strong { font-size: 12px; font-weight: 600; color: var(--muted); }
+.review-change-note p { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.7; }
+.review-comments { list-style: none; margin: 0; padding: 0; }
+.review-comments li { display: flex; gap: 12px; padding: 18px 0; border-top: 1px solid var(--line); }
+.review-comment-copy { min-width: 0; flex: 1; }
+.review-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 13px; }
+.review-comment-meta > span, .review-comment-meta time { color: var(--muted); font-size: 11px; }
+.review-comment-meta time { margin-left: auto; }
+.review-comment-copy > p { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: 13px; }
+.review-discussion-empty, .review-discussion-access { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.review-discussion-access { margin-top: 16px; }
+.review-comment-form { display: grid; gap: 10px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.review-comment-form textarea { width: 100%; }
+.review-comment-form small { font-size: 11px; }
+.review-author-note { margin-top: 22px; }
+.review-author-note textarea { width: 100%; }
+.history-discussion { padding: 0 0 14px; }
+.history-discussion > summary { padding: 8px 0; color: var(--muted); font-size: 12px; }
+.history-discussion .review-discussion { margin-top: 8px; }
+@media (max-width: 650px) { .review-discussion { padding: 16px; } .review-comment-meta time { margin-left: 0; flex-basis: 100%; } .review-comment-form textarea { font-size: 16px; } }

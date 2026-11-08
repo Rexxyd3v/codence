@@ -1,6 +1,7 @@
 import { Router, json } from 'express'
 import { randomBytes, randomUUID } from 'node:crypto'
 import {
+  addReviewComment,
   checkProjectSize,
   createProject,
   draftFields,
@@ -24,6 +25,7 @@ import {
   requirePermission,
 } from '../services/permissions.js'
 import { uploadLimits } from '../config/uploadLimits.js'
+import { rateLimit } from 'express-rate-limit'
 
 export function projectRoutes(store, authenticate) {
   const router = Router()
@@ -32,6 +34,32 @@ export function projectRoutes(store, authenticate) {
   // JSON can use six bytes to encode one text byte, plus request metadata.
   const parseFile = json({ limit: '8mb' })
   const parseFolder = json({ limit: '64mb' })
+
+  function findInvitation(project, identity, hash) {
+    const invite = project?.invites.find(entry => entry.hash === hash && !entry.accepted &&
+      entry.email === identity.email && entry.expiresAt > Date.now())
+    if (!invite) fail(404, 'This invitation is invalid, expired, or for a different email.')
+    return invite
+  }
+
+  async function acceptInvitation(request, hash) {
+    const identity = request.identity
+    await store.syncUser(identity)
+    const { project } = await store.change(request.params.id, project => {
+      const invite = findInvitation(project, identity, hash)
+      if (!project.members.some(member => member.id === identity.id)) {
+        if (project.members.length >= 50) fail(409, 'This project has reached its member limit.')
+        project.members.push({ ...identity, role: invite.role, permissions: invite.permissions ?? null })
+        recordAudit(project, identity, 'invites.accept', invite.id, {
+          role: invite.role, permissions: invite.permissions,
+        })
+      }
+      invite.accepted = true
+      checkProjectSize(project)
+    })
+    return publicProject(project, identity)
+  }
+
   router.use('/projects', (request, response, next) => {
     if (request.method === 'POST') {
       if (/^\/[^/]+\/(files|drafts)\/batch\/?$/i.test(request.path))
@@ -149,6 +177,24 @@ export function projectRoutes(store, authenticate) {
       task.status = request.body.status
     })
   )
+  router.post('/projects/:id/tasks/:task/comments', mutate(null, (project, request) => {
+    const member = projectMember(project, request.identity)
+    const task = project.tasks.find(entry => entry.id === request.params.task)
+    if (!task) fail(404, 'Task not found.')
+    if (!can(member, 'tasks.manage') && !can(member, 'files.publish') &&
+      !(can(member, 'tasks.updateAssigned') && task.assigneeId === request.identity.id))
+      fail(403, 'Only the assigned member and members with task management or review access can comment.')
+    if (project.taskCommentsReady === false)
+      fail(503, 'Task comments need a workspace database update.')
+    const content = field(request.body?.content, 'Comment', 2000)
+    task.comments ||= []
+    if (task.comments.length >= 200) fail(409, 'This task has reached its 200-comment limit.')
+    const comment = { id: randomUUID(), authorId: request.identity.id,
+      author: request.identity.name, content, date: new Date().toISOString() }
+    task.comments.push(comment)
+    recordAudit(project, request.identity, 'tasks.comment', task.id, { commentId: comment.id })
+    return { commentId: comment.id }
+  }))
   router.delete(
     '/projects/:id/tasks/:task',
     mutate('tasks.delete', (project, request) => {
@@ -190,6 +236,23 @@ export function projectRoutes(store, authenticate) {
       return { draftId: draft.id }
     })
   )
+  router.post('/projects/:id/drafts/:draft/comments', mutate(null, (project, request) => {
+    const member = projectMember(project, request.identity)
+    const draft = project.drafts.find(entry => entry.id === request.params.draft && (
+      (entry.authorId === request.identity.id && can(member, 'files.draft')) ||
+      (entry.submissionId && can(member, 'files.publish'))
+    ))
+    if (!draft) fail(404, 'Reviewable draft not found.')
+    return addReviewComment(project, request.identity, draft, request.body, Boolean(draft.submissionId))
+  }))
+  router.post('/projects/:id/files/comments', mutate(null, (project, request) => {
+    projectMember(project, request.identity)
+    const path = filePath(request.body?.path)
+    const version = project.files.find(file => file.path === path)?.versions
+      .find(entry => entry.number === request.body?.version)
+    if (!version) fail(404, 'File version not found.')
+    return addReviewComment(project, request.identity, version, request.body, true)
+  }))
   router.delete(
     '/projects/:id/drafts/:draft',
     mutate('files.draft', (project, request) => {
@@ -361,33 +424,62 @@ export function projectRoutes(store, authenticate) {
     })
   )
 
-  router.post(
-    '/projects/:id/invites',
-    mutate('Owner', (project, request) => {
-      const email = emailAddress(request.body?.email)
-      const role = request.body?.role
-      if (!['Editor', 'Viewer'].includes(role)) fail(400, 'Choose Editor or Viewer.')
-      if (project.members.some(member => member.email === email))
-        fail(409, 'This person is already a project member.')
-      project.invites = project.invites.filter(
-        invite => !invite.accepted && invite.expiresAt > Date.now() && invite.email !== email
-      )
-      if (project.invites.length >= 50) fail(409, 'Revoke an existing invitation first.')
-      const token = randomBytes(32).toString('hex')
-      const permissions = role === 'Editor' ? editorPermissions(request.body?.permissions) : null
-      const invite = {
-        id: randomUUID(),
-        hash: hashInvite(token),
-        email,
-        role,
-        permissions,
-        expiresAt: Date.now() + 7 * 86_400_000,
-      }
-      project.invites.push(invite)
-      recordAudit(project, request.identity, 'invites.create', invite.id, { role, permissions })
-      return { token }
+  function createInvitation(project, request) {
+    const email = emailAddress(request.body?.email)
+    const role = request.body?.role
+    if (!['Editor', 'Viewer'].includes(role)) fail(400, 'Choose Editor or Viewer.')
+    if (project.members.some(member => member.email === email))
+      fail(409, 'This person is already a project member.')
+    project.invites = project.invites.filter(
+      invite => !invite.accepted && invite.expiresAt > Date.now() && invite.email !== email
+    )
+    if (project.invites.length >= 50) fail(409, 'Revoke an existing invitation first.')
+    const token = randomBytes(32).toString('hex')
+    const permissions = role === 'Editor' ? editorPermissions(request.body?.permissions) : null
+    const member = projectMember(project, request.identity)
+    const invite = {
+      id: randomUUID(), hash: hashInvite(token), email, role, permissions,
+      expiresAt: Date.now() + 7 * 86_400_000,
+      inviter: { id: member.id, name: member.name, photoURL: member.photoURL || null },
+    }
+    project.invites.push(invite)
+    recordAudit(project, request.identity, 'invites.create', invite.id, { role, permissions, inviterName: invite.inviter.name })
+    return { token, invite }
+  }
+  const inviteLimit = rateLimit({ windowMs: 60_000, limit: 12,
+    keyGenerator: request => request.identity.id,
+    message: { error: 'Too many invitations. Wait a minute before generating another link.' },
+  })
+  async function registeredRecipient(request) {
+    memberRole(await store.get(request.params.id), request.identity, 'Owner')
+    const email = emailAddress(request.body?.email)
+    if (!await store.byEmail(email)) fail(404, 'Account not found. Ask your teammate to create a Codence account first.')
+    return email
+  }
+  const lookupLimit = rateLimit({ windowMs: 60_000, limit: 40,
+    keyGenerator: request => request.identity.id,
+    message: { error: 'Too many account checks. Wait a minute and try again.' },
+  })
+  router.post('/projects/:id/invites/recipient', lookupLimit, async (request, response) => {
+    await registeredRecipient(request)
+    response.json({ found: true })
+  })
+  const generateInvitation = mutate('Owner', (project, request) => {
+    return { token: createInvitation(project, request).token }
+  })
+  router.post('/projects/:id/invites', inviteLimit, async (request, response) => {
+    await registeredRecipient(request)
+    await generateInvitation(request, response)
+  })
+  router.post('/projects/:id/invites/preview', async (request, response) => {
+    const hash = hashInvite(field(request.body?.token, 'Invitation', 64))
+    const project = await store.get(request.params.id)
+    const invite = findInvitation(project, request.identity, hash)
+    response.json({ project: { id: project.id, name: project.name },
+      inviter: invite.inviter ? { name: invite.inviter.name, photoURL: invite.inviter.photoURL || null } : null,
+      role: invite.role, expiresAt: Number(invite.expiresAt),
     })
-  )
+  })
   router.delete(
     '/projects/:id/invites/:invite',
     mutate('Owner', (project, request) => {
@@ -396,35 +488,8 @@ export function projectRoutes(store, authenticate) {
     })
   )
   router.post('/projects/:id/join', async (request, response) => {
-    const identity = request.identity
-    if (!identity.emailVerified) fail(403, 'Verify your email before accepting an invitation.')
     const hash = hashInvite(field(request.body?.token, 'Invitation', 64))
-    await store.syncUser(identity)
-    const { project } = await store.change(request.params.id, project => {
-      const invite = project.invites.find(
-        entry =>
-          entry.hash === hash &&
-          !entry.accepted &&
-          entry.email === identity.email &&
-          entry.expiresAt > Date.now()
-      )
-      if (!invite) fail(404, 'This invitation is invalid, expired, or for a different email.')
-      if (project.members.length >= 50) fail(409, 'This project has reached its member limit.')
-      if (!project.members.some(member => member.id === identity.id)) {
-        project.members.push({
-          ...identity,
-          role: invite.role,
-          permissions: invite.permissions ?? null,
-        })
-        recordAudit(project, identity, 'invites.accept', invite.id, {
-          role: invite.role,
-          permissions: invite.permissions,
-        })
-      }
-      invite.accepted = true
-      checkProjectSize(project)
-    })
-    response.json(publicProject(project, identity))
+    response.json(await acceptInvitation(request, hash))
   })
   router.patch(
     '/projects/:id/members/:member',

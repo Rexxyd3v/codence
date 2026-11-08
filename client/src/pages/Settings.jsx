@@ -14,6 +14,10 @@ export default function Settings({ theme, setTheme, provider, go }) {
         label="Your preferences"
         description="Manage your workspace appearance and AI assistant."
       />
+      <section className="panel padded panel-heading">
+        <div><h2>Profile</h2><p className="muted">Manage your profile photo and sign-in details.</p></div>
+        <Button onClick={() => go('account')}>Edit profile</Button>
+      </section>
       <section className="panel padded stack-form">
         <div>
           <h2>Appearance</h2>

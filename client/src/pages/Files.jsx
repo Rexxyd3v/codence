@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
 import { compareCode } from '../data/codeDiff.js'
 import { strToU8, zipSync } from 'fflate'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
@@ -383,7 +384,7 @@ export function EditFile({ file, go, reviewUpload }) {
   )
 }
 
-export function History({ file, go, compare }) {
+export function History({ file, project, user, postComment, go, compare }) {
   const previous = file.versions[1]
   return (
     <>
@@ -405,7 +406,7 @@ export function History({ file, go, compare }) {
           <Badge>Latest · v{file.versions[0].number}</Badge>
         </div>
         {file.versions.map((version, index) => (
-          <div key={version.number} className="history-row">
+          <Fragment key={version.number}><div className="history-row">
             <Avatar name={version.author} photoURL={version.photoURL} />
             <div className="grow">
               <strong>
@@ -426,13 +427,22 @@ export function History({ file, go, compare }) {
               </button>
             )}
           </div>
+          <details className="history-discussion">
+            <summary>Discussion for v{version.number} · {(version.comments || []).length} {(version.comments || []).length === 1 ? 'comment' : 'comments'}</summary>
+            <ReviewDiscussion title={`Discussion · v${version.number}`} comments={version.comments}
+              members={project.members}
+              unavailable={project.reviewCommentsReady === false}
+              note={version.note} authorId={version.authorId}
+              canComment={project.canPublish || (project.canDraft && version.authorId === (user.id || user.email))}
+              onPost={content => postComment({ path: file.path, version: version.number }, content)} />
+          </details></Fragment>
         ))}
       </section>
     </>
   )
 }
 
-export function Review({ file, before, go, task, openTask, restore, canRestore, canAskAI }) {
+export function Review({ file, project, user, postComment, before, go, task, openTask, restore, canRestore, canAskAI }) {
   const [confirm, setConfirm] = useState(false)
   const version = file.versions[0]
   const changes = compareCode(before.content, version.content)
@@ -535,6 +545,12 @@ export function Review({ file, before, go, task, openTask, restore, canRestore, 
           )}
         </div>
       </div>
+      <ReviewDiscussion title={`Discussion · v${version.number}`} comments={version.comments}
+        members={project.members}
+        unavailable={project.reviewCommentsReady === false}
+        note={version.note} authorId={version.authorId}
+        canComment={project.canPublish || (project.canDraft && version.authorId === (user.id || user.email))}
+        onPost={content => postComment({ path: file.path, version: version.number }, content)} />
       {confirm && canRestore && (
         <div className="panel padded confirmation">
           <p>Publish the contents of v{before.number} as a new version?</p>

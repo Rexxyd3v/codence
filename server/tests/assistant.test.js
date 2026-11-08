@@ -91,6 +91,88 @@ test('Claude and OpenAI replies use the same answer validation', async t => {
   }
 })
 
+test('OpenAI JSON mode includes a developer JSON directive in input for ordinary code questions', async t => {
+  const post = t.mock.method(axios, 'post', async (_url, body) => {
+    assert.equal(body.text.format.type, 'json_object')
+    assert(Array.isArray(body.input))
+    assert.equal(body.input[0].role, 'developer')
+    assert.match(body.input[0].content, /JSON/)
+    assert.equal(body.input[1].role, 'user')
+    assert.deepEqual(JSON.parse(body.input[1].content), {
+      prompt: 'Explain this function.', file: { path: 'main.py', content: 'print("Hello")' },
+    })
+    return { status: 200, data: { output: [{ content: [{ type: 'output_text', text: '{"answer":"Prints Hello.","content":null}' }] }] } }
+  })
+  const result = await askProvider('openai', {
+    prompt: 'Explain this function.', path: 'main.py', content: 'print("Hello")',
+  }, { apiKey: 'personal-api-key-for-tests', model: 'saved-user-model' })
+  assert.equal(result.answer, 'Prints Hello.')
+  assert.equal(post.mock.calls[0].arguments[1].model, 'saved-user-model')
+  assert.equal(post.mock.calls[0].arguments[1].store, false)
+})
+
+test('OpenAI billing failures give actionable errors and are never retried as temporary rate limits', async t => {
+  const cases = [
+    ['credit_balance_exhausted', 'insufficient_quota', /credit balance is empty/],
+    ['project_spend_limit_exceeded', 'insufficient_quota', /spending or usage limit/],
+    ['organization_spend_limit_exceeded', 'insufficient_quota', /spending or usage limit/],
+    ['organization_usage_limit_exceeded', 'insufficient_quota', /spending or usage limit/],
+    ['insufficient_quota', 'insufficient_quota', /credits, billing, and project limits/],
+    [null, 'insufficient_quota', /credits, billing, and project limits/],
+    ['rate_limit_exceeded', 'rate_limit_error', /Try again later/],
+  ]
+  for (const [code, type, message] of cases) {
+    await t.test(code || 'quota type', async context => {
+      const post = context.mock.method(axios, 'post', async () => ({
+        status: 429, data: { error: { code, type, message: 'Do not expose upstream secrets: sk-test-private' } },
+      }))
+      await assert.rejects(askProvider('openai', { prompt: 'Explain.' }, {
+        apiKey: 'personal-api-key-for-tests', model: 'saved-user-model',
+      }), error => error.status === 429 && message.test(error.publicMessage) && !error.publicMessage.includes('sk-test-private'))
+      assert.equal(post.mock.calls.length, 1)
+    })
+  }
+})
+
+test('all providers preserve a requested new file and advertise the review-only contract', async t => {
+  const value = {
+    answer: 'Review this new Python file.', content: null,
+    newFile: { path: 'src/main.py', content: 'print("Hello")\n' },
+  }
+  const post = t.mock.method(axios, 'post', async url => ({
+    status: 200,
+    data: url.includes('googleapis.com') ? geminiReply(value) : url.includes('anthropic.com')
+      ? { content: [{ type: 'text', text: JSON.stringify(value) }] }
+      : { output: [{ content: [{ type: 'output_text', text: JSON.stringify(value) }] }] },
+  }))
+  for (const provider of ['gemini', 'claude', 'openai']) {
+    assert.deepEqual(await askProvider(provider, {
+      prompt: 'Create src/main.py', project: {}, allowCreate: true,
+    }, { apiKey: 'personal-key-for-tests', model: 'test-model' }), value)
+    const body = post.mock.calls.at(-1).arguments[1]
+    const instructions = body.systemInstruction?.parts[0].text || body.system || body.instructions
+    assert.match(instructions, /explicitly requests creating a new file/)
+    assert.match(instructions, /drafts for human review/)
+  }
+})
+
+test('malformed or ambiguous new-file provider responses are rejected', async t => {
+  for (const value of [
+    { newFile: { path: 'main.py' } },
+    { newFile: [{ path: 'main.py', content: 'new' }] },
+    { newFile: { path: 'main.py', content: 123 } },
+    { content: 'edited', newFile: { path: 'main.py', content: 'new' } },
+  ]) {
+    await t.test(JSON.stringify(value), async context => {
+      context.mock.method(axios, 'post', async () => ({
+        status: 200, data: geminiReply({ answer: 'Proposed file', ...value }),
+      }))
+      await assert.rejects(askProvider('gemini', { prompt: 'Create a file', allowCreate: true }),
+        error => error.status === 502)
+    })
+  }
+})
+
 test('empty, malformed, blocked, and truncated responses produce actionable errors', async t => {
   const cases = [
     ['blank answer', geminiReply({ answer: '   ', content: null }), /usable answer/],

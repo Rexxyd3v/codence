@@ -17,6 +17,13 @@ test('relational rows reconstruct ordered versions and project membership', asyn
       if (sql.includes('FROM project_members'))
         return [[{ id: 'alice', name: 'Alice', role: 'Owner' }]]
       if (sql.includes('FROM task_file_links')) return [[{ taskId: 'SP-01', path: 'src/app.js' }]]
+      if (sql.includes('FROM project_invites')) return [[{
+        id: 'invite-1', hash: 'token-hash', email: 'recipient@example.com', role: 'Viewer', accepted: 0,
+        inviterId: 'alice', inviterName: 'Alice', inviterPhotoURL: 'https://example.com/alice.webp',
+      }]]
+      if (sql.includes('FROM change_drafts')) return [[{
+        id: 'draft-1', path: 'src/app.js', comments: JSON.stringify([{ id: 'comment-1', content: 'Please explain this.' }]),
+      }]]
       if (sql.includes('FROM files')) return [[{ path: 'src/app.js' }]]
       if (sql.includes('FROM file_versions'))
         return [
@@ -41,6 +48,9 @@ test('relational rows reconstruct ordered versions and project membership', asyn
   }
   const result = await loadProject(connection, metadata)
   assert.equal(result.members[0].role, 'Owner')
+  assert.deepEqual(result.invites[0].inviter, { id: 'alice', name: 'Alice', photoURL: 'https://example.com/alice.webp' })
+  assert.equal(result.invites[0].inviterName, undefined)
+  assert.equal(result.drafts[0].comments[0].content, 'Please explain this.')
   assert.deepEqual(result.taskFileLinks, [{ taskId: 'SP-01', path: 'src/app.js' }])
   assert.equal(result.nextVersionByPath['src/removed.js'], 6)
   assert.deepEqual(result.files, [
@@ -111,4 +121,34 @@ test('writes unlink a task before deleting it and skip unchanged file rows', asy
     sql: 'DELETE FROM tasks WHERE project_id = ? AND id = ?',
     params: [metadata.id, 'SP-01'],
   })
+})
+
+test('review discussions serialize to JSON and reload on both drafts and versions', async () => {
+  const before = {
+    id: '1', members: [], tasks: [{ id: 'SP-01', title: 'Task', status: 'To do' }], invites: [], activity: [],
+    files: [{ path: 'main.py', versions: [{ number: 1, content: 'print(1)', author: 'Alice', date: 'now' }] }],
+    drafts: [{ id: 'draft-1', path: 'main.py', base: 1, content: 'print(2)', authorId: 'alice' }],
+  }
+  const comment = { id: 'comment-1', authorId: 'alice', author: 'Alice', content: 'Explain this change.', date: '2026-11-08T00:00:00.000Z' }
+  const after = structuredClone(before)
+  after.files[0].versions[0].comments = [comment]
+  after.drafts[0].comments = [comment]
+  after.tasks[0].comments = [comment]
+  const writes = []
+  await saveProjectRows({ execute: async (sql, values) => writes.push({ sql, values }) }, after, before)
+  assert.equal(writes.length, 3)
+  for (const write of writes) {
+    assert.match(write.sql, /(?:review_comments|task_comments) = \?/)
+    assert(write.values.includes(JSON.stringify([comment])))
+  }
+  const loaded = await loadProject({ execute: async sql => {
+    if (sql.includes('FROM files')) return [[{ path: 'main.py' }]]
+    if (sql.includes('FROM file_versions')) return [[{ path: 'main.py', number: 1, comments: JSON.stringify([comment]) }]]
+    if (sql.includes('FROM change_drafts')) return [[{ id: 'draft-1', comments: [comment] }]]
+    if (sql.includes('FROM tasks')) return [[{ id: 'SP-01', comments: JSON.stringify([comment]) }]]
+    return [[]]
+  } }, { ...metadata, id: '1' })
+  assert.deepEqual(loaded.files[0].versions[0].comments, [comment])
+  assert.deepEqual(loaded.drafts[0].comments, [comment])
+  assert.deepEqual(loaded.tasks[0].comments, [comment])
 })

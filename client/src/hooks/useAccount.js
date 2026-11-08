@@ -23,7 +23,9 @@ export function useAccount() {
       if (auth.currentUser?.uid === current.uid) {
         setProfile({
           ...next,
-          photoURL: googleProfile?.photoURL || current.photoURL || next.photoURL,
+          photoURL: next.canUploadPhoto === false
+            ? googleProfile?.photoURL || current.photoURL || next.photoURL
+            : next.photoURL || current.photoURL,
         })
       }
     } catch (error) {

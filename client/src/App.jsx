@@ -18,6 +18,7 @@ import Settings from './pages/Settings.jsx'
 import WorkspaceLoading from './components/WorkspaceLoading.jsx'
 import { addTaskFileLinks } from './data/taskFiles.js'
 import { Button, OperationBusy, Spinner } from './components/ui.jsx'
+import { createInvitationLink, invitationBaseUrl } from './data/invitationLink.js'
 
 const emptyProject = {
   id: '',
@@ -240,7 +241,8 @@ export default function App() {
   }, [user?.id, user?.provider, session.account])
 
   useEffect(() => {
-    if (!demoMode && user && invitation && authPages.includes(route.page)) go('join')
+    if (!demoMode && user && invitation && authPages.includes(route.page))
+      go('join', { project: invitation.id, token: invitation.token })
   }, [user, invitation, route.page])
 
   async function perform(work, label = 'Working…') {
@@ -577,18 +579,24 @@ export default function App() {
     return true
   }
 
+  const checkInviteRecipient = useCallback((email, signal) => request('/projects/' + project.id + '/invites/recipient', {
+    account: session.account, method: 'POST', body: { email }, signal,
+  }), [project.id, session.account])
+
+  const loadInvitation = useCallback((invitation, signal) => request('/projects/' + invitation.id + '/invites/preview', {
+    account: session.account, method: 'POST', body: { token: invitation.token }, signal,
+  }), [session.account])
+
   async function invite(member) {
     if (!demoMode) {
-      const result = await perform(
-        () => changeProject('/invites', 'POST', member),
-        'Creating invitation…'
-      )
-      if (!result) return
-      const url = new URL(window.location.href)
-      url.hash = 'join?' + new URLSearchParams({ project: project.id, token: result.token })
-      return url.toString()
+      return perform(async () => {
+        const baseUrl = invitationBaseUrl(import.meta.env.VITE_PUBLIC_APP_URL, window.location.href)
+        const result = await changeProject('/invites', 'POST', member)
+        return { link: createInvitationLink(baseUrl, project.id, result.token) }
+      }, 'Generating invitation link…')
     }
-    if (updateProject({ members: [...project.members, member] })) go('members')
+    setNotice('Invitation links are available in live mode. The demo cannot invite real teammates.')
+    return null
   }
 
   function reviewUpload(draft) {
@@ -627,6 +635,49 @@ export default function App() {
     return true
   }
 
+  async function postReviewComment(target, content) {
+    if (!demoMode) {
+      if (target.draft && !drafts.some(entry => entry.id === target.draft.id)) {
+        if (!(await saveDraft(target.draft))) return false
+      }
+      const endpoint = target.draft
+        ? '/drafts/' + encodeURIComponent(target.draft.id) + '/comments'
+        : '/files/comments'
+      const result = await perform(() => changeProject(endpoint, 'POST', {
+        content, path: target.path, version: target.version,
+      }), 'Posting comment…')
+      if (result && target.draft) setPending(null)
+      return Boolean(result)
+    }
+    const comment = {
+      id: crypto.randomUUID(), authorId: user.id || user.email, author: user.name,
+      content, date: new Date().toISOString(),
+    }
+    if (target.draft) {
+      const saved = drafts.find(entry => entry.id === target.draft.id) || target.draft
+      const next = { ...saved, authorId: saved.authorId || user.id || user.email, comments: [...(saved.comments || []), comment] }
+      const updated = drafts.some(entry => entry.id === next.id)
+        ? drafts.map(entry => entry.id === next.id ? next : entry) : [...drafts, next]
+      if (!updateProject({ drafts: updated })) return false
+      setPending(next)
+      return true
+    }
+    return updateProject({ files: project.files.map(entry => entry.path === target.path ? {
+      ...entry, versions: entry.versions.map(version => version.number === target.version
+        ? { ...version, comments: [...(version.comments || []), comment] } : version),
+    } : entry) })
+  }
+
+  async function postTaskComment(id, content) {
+    if (!demoMode) return Boolean(await perform(() =>
+      changeProject('/tasks/' + encodeURIComponent(id) + '/comments', 'POST', { content }),
+    'Posting task comment…'))
+    const comment = { id: crypto.randomUUID(), authorId: user.id || user.email,
+      author: user.name, content, date: new Date().toISOString() }
+    return updateProject({ tasks: project.tasks.map(task => task.id === id
+      ? { ...task, comments: [...(task.comments || []), comment] } : task) })
+  }
+
   async function publish(draft, restoreVersion) {
     if (!demoMode) {
       const result = await perform(
@@ -662,6 +713,8 @@ export default function App() {
       date,
       note,
       taskId: draft.taskId,
+      authorId: user.id || user.email,
+      comments: drafts.find(entry => entry.id === draft.id)?.comments || draft.comments || [],
     }
     const files = entry
       ? project.files.map(item =>
@@ -747,7 +800,7 @@ export default function App() {
   }
 
   function send(prompt, retryId) {
-    if (!project.canAskAI || !project.files.length || (!wholeProject && !file)) return false
+    if (!project.canAskAI || (!project.files.length && !project.canDraft)) return false
     if (!demoMode) {
       if (aiRequest.current) return false
       const questionId = retryId || crypto.randomUUID()
@@ -767,7 +820,7 @@ export default function App() {
               ],
         },
       }))
-      const body = wholeProject
+      const body = wholeProject || !file
         ? { scope: 'project', prompt }
         : { scope: 'file', path: file.path, prompt }
 
@@ -796,6 +849,7 @@ export default function App() {
                   from: 'assistant',
                   text: result.answer,
                   draftId: result.draftId,
+                  draftKind: result.draftKind,
                   coverage: result.coverage,
                 },
               ],
@@ -834,7 +888,7 @@ export default function App() {
       requestReply()
       return true
     }
-    if (wholeProject) {
+    if (wholeProject || !file) {
       const paths = project.files
         .slice(0, 5)
         .map(entry => '- ' + entry.path)
@@ -987,8 +1041,8 @@ export default function App() {
           user={user}
           join={joinProject}
           go={go}
-          resendVerification={resendVerification}
-          refreshAccount={refreshAccount}
+          invitation={invitation}
+          loadInvitation={loadInvitation}
         />
       ) : (
         <Projects projects={projects} go={go} selectProject={selectProject} />
@@ -998,10 +1052,24 @@ export default function App() {
       screen = (
         <Account
           user={user}
+          updatePhoto={photoURL => {
+            if (demoMode) {
+              setUser({ ...user, photoURL })
+              if (project.id) updateProject({ members: project.members.map(member => member.name === user.name ? { ...member, photoURL } : member) })
+              return true
+            }
+            return perform(async () => {
+              await api('/me/photo', { method: photoURL ? 'PUT' : 'DELETE', body: photoURL ? { photoURL } : undefined })
+              await session.refresh()
+              if (project.id) await refreshNotifications()
+              return true
+            }, 'Updating profile photo…')
+          }}
           resendVerification={resendVerification}
           refreshAccount={refreshAccount}
           updateUsername={username =>
             perform(async () => {
+              if (demoMode) { setUser({ ...user, username }); return true }
               await api('/me', { method: 'PATCH', body: { username } })
               await session.refresh()
               return true
@@ -1033,6 +1101,9 @@ export default function App() {
       screen = (
         <History
           file={file}
+          project={project}
+          user={user}
+          postComment={postReviewComment}
           go={go}
           compare={number => go('review', { file: file.path, v: number })}
         />
@@ -1042,6 +1113,9 @@ export default function App() {
       screen = (
         <Review
           file={file}
+          project={project}
+          user={user}
+          postComment={postReviewComment}
           before={before}
           task={task}
           go={go}
@@ -1111,7 +1185,8 @@ export default function App() {
           demo={demoMode}
           submitDraft={!demoMode ? submitDraft : undefined}
           publishSubmitted={publishSubmitted}
-          readOnly={Boolean(upload.authorId && upload.authorId !== user.id)}
+          postComment={postReviewComment}
+          readOnly={Boolean(upload.authorId && upload.authorId !== (user.id || user.email))}
           discardDraft={
             !demoMode
               ? async () => {
@@ -1150,6 +1225,7 @@ export default function App() {
           demo={demoMode}
           reviewUpload={reviewUpload}
           linkFiles={linkFilesToTask}
+          postComment={postTaskComment}
         />
       )
       break
@@ -1193,7 +1269,7 @@ export default function App() {
       )
       break
     case 'invite':
-      screen = <Invite project={project} go={go} invite={invite} />
+      screen = <Invite project={project} go={go} invite={invite} checkRecipient={!demoMode ? checkInviteRecipient : undefined} />
       break
     case 'ask-ai':
       screen = (

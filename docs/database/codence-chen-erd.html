@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Codence Chen ER diagram</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f4f4f5;color:#18181b;font:14px/1.5 Arial,sans-serif}header{padding:22px 26px 18px;background:#fff;border-bottom:1px solid #d4d4d8}h1{margin:0;font-size:27px;letter-spacing:-.6px}p{margin:5px 0;color:#52525b}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}button,select,a.control{border:1px solid #d4d4d8;border-radius:6px;min-height:38px;padding:8px 12px;background:white;color:#18181b;font:inherit;text-decoration:none;cursor:pointer}select{max-width:100%;margin-right:auto}button:disabled{opacity:.4;cursor:default}button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #18181b;outline-offset:3px}output{min-width:45px;text-align:center;font-variant-numeric:tabular-nums}.viewport{height:calc(100vh - 210px);min-height:480px;padding:22px;margin:18px;overflow:auto;background:white;border:1px solid #d4d4d8;border-radius:8px}img{display:block;max-width:none;height:auto;margin:0 auto}footer{padding:0 26px 16px;color:#52525b;font-size:12px}footer a{color:inherit}@media(max-width:640px){header{padding:16px}.controls select{width:100%}.viewport{margin:10px;padding:10px;height:65vh}footer{padding:0 16px 16px}}@media print{@page{size:A3 landscape;margin:10mm}.controls,footer{display:none}.viewport{height:auto;min-height:0;overflow:visible;border:0;margin:0;padding:0}img{width:100%!important}header{padding:0 0 10px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Codence · Chen ER diagram</h1>
+    <p>Start with 01, then follow the numbered sheets. Rectangles = entities, ovals = attributes, diamonds = relationships.</p>
+    <div class="controls" aria-label="Diagram controls">
+      <label for="sheet">Read in order:</label>
+      <select id="sheet"><option value="0">01 — Accounts and project access</option><option value="1">02 — Tasks, files and their links</option><option value="2">03 — Draft work before publishing</option><option value="3">04 — Published versions and file activity</option><option value="4">05 — AI preferences, audit and maintenance</option><option value="5">All sheets — complete map</option></select>
+      <button id="previous" disabled>Previous</button><button id="next">Next</button><button id="out" aria-label="Zoom out">−</button><output id="zoom" aria-live="polite">Fit</output><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit width</button><a id="download" class="control" href="codence-chen-01.svg" download>Download SVG</a>
+    </div>
+  </header>
+  <main id="viewport" class="viewport" tabindex="0" aria-label="Scrollable Chen ER diagram"><img id="diagram" src="codence-chen-01.svg" alt="First Chen ER diagram sheet: Users, Projects, Project members and Invitations with oval attributes and diamond relationships"></main>
+  <footer>Each sheet includes its own legend. Underlined attributes form the primary key. Numbers indicate reading order. Scroll to pan or use + to zoom. <a href="CHEN-README.md">Reading guide and notation</a> · <a href="codence-chen-erd.svg" download>Download the complete map</a></footer>
+  <script>
+    const files=['codence-chen-01.svg','codence-chen-02.svg','codence-chen-03.svg','codence-chen-04.svg','codence-chen-05.svg','codence-chen-erd.svg'];
+    const image=document.getElementById('diagram'),viewport=document.getElementById('viewport'),select=document.getElementById('sheet');let zoom=1;
+    function resize(){image.style.width=(image.naturalWidth*zoom)+'px';document.getElementById('zoom').value=Math.round(zoom*100)+'%';}
+    function fit(){if(!image.naturalWidth)return;zoom=Math.min(1,(viewport.clientWidth-44)/image.naturalWidth);resize();viewport.scrollTo(0,0);}
+    function change(){const index=Number(select.value);image.src=files[index];image.alt='Chen ER diagram: '+select.options[index].text;document.getElementById('download').href=files[index];document.getElementById('previous').disabled=index===0;document.getElementById('next').disabled=index===files.length-1;}
+    image.addEventListener('load',fit);if(image.complete)fit();select.onchange=change;
+    document.getElementById('previous').onclick=()=>{select.value=Number(select.value)-1;change();};document.getElementById('next').onclick=()=>{select.value=Number(select.value)+1;change();};
+    document.getElementById('in').onclick=()=>{zoom=Math.min(3,zoom*1.25);resize();};document.getElementById('out').onclick=()=>{zoom=Math.max(.1,zoom/1.25);resize();};document.getElementById('fit').onclick=fit;
+  </script>
+</body>
+</html>

@@ -15,7 +15,7 @@ export function memberRole(project, identity, required = 'Viewer') {
 
 export function publicProject(project, identity) {
   const member = projectMember(project, identity)
-  const { invites, nextVersionByPath, auditEvents, ...data } = project
+  const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, ...data } = project
   return {
     ...data,
     access: effectivePermissions(member),
@@ -29,13 +29,14 @@ export function publicProject(project, identity) {
     ),
     invites:
       member.role === 'Owner'
-        ? invites.map(({ id, email, role, expiresAt, accepted, permissions }) => ({
+        ? invites.map(({ id, email, role, expiresAt, accepted, permissions, inviter }) => ({
             id,
             email,
             role,
             expiresAt,
             accepted,
             permissions,
+            ...(inviter ? { inviter } : {}),
           }))
         : [],
   }
@@ -130,7 +131,7 @@ export function writeTask(project, body, id) {
   if (id) {
     const index = project.tasks.findIndex(entry => entry.id === id)
     if (index < 0) fail(404, 'Task not found.')
-    project.tasks[index] = { ...task, id }
+    project.tasks[index] = { ...task, id, comments: project.tasks[index].comments || [] }
   } else {
     if (project.tasks.length >= 200) fail(409, 'This project has reached its task limit.')
     project.tasks.push({ ...task, id: 'SP-' + String(project.nextTaskNumber++).padStart(2, '0') })
@@ -160,7 +161,7 @@ export function saveDraft(project, draft) {
     project.drafts.push(draft)
   } else {
     if (project.drafts[index].authorId !== draft.authorId) fail(404, 'Draft not found.')
-    project.drafts[index] = draft
+    project.drafts[index] = { ...draft, comments: project.drafts[index].comments || [] }
   }
 }
 
@@ -216,6 +217,7 @@ export function publishVersion(
     taskId: draft.taskId,
     note,
     requestId: draft.id,
+    comments: project.drafts.find(entry => entry.id === draft.id)?.comments || [],
   }
   const previousTask = file?.versions[0]?.taskId
   if (file) file.versions.unshift(version)
@@ -240,6 +242,25 @@ export function publishVersion(
   project.drafts = project.drafts.filter(entry => entry.id !== draft.id)
   recordAudit(project, actor, action, draft.path, { version: number, authorId: identity.id })
   return { published: draft.path }
+}
+
+export function addReviewComment(project, identity, target, body, submitted = false) {
+  const member = projectMember(project, identity)
+  const author = target.authorId === identity.id && can(member, 'files.draft')
+  if (!author && !(submitted && can(member, 'files.publish')))
+    fail(403, 'Only the change author and members with review/publish access can comment.')
+  if (project.reviewCommentsReady === false)
+    fail(503, 'Review comments need a workspace database update. Existing projects and files are still available.')
+  const content = field(body?.content, 'Comment', 2000)
+  target.comments ||= []
+  if (target.comments.length >= 200) fail(409, 'This change has reached its 200-comment limit.')
+  const comment = {
+    id: randomUUID(), authorId: identity.id, author: identity.name,
+    content, date: new Date().toISOString(),
+  }
+  target.comments.push(comment)
+  recordAudit(project, identity, 'reviews.comment', target.path || body.path || '', { commentId: comment.id })
+  return { commentId: comment.id }
 }
 
 export function checkProjectSize(project) {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { fail } from '../services/validation.js'
 
 export const projectColumns = 'id, legacy_id, name, description, revision, next_task_number'
 
@@ -22,6 +23,19 @@ async function select(connection, sql, id) {
   return rows
 }
 
+async function selectReviewRows(connection, sql, id, column = 'review_comments') {
+  try {
+    return { rows: await select(connection, sql, id), available: true }
+  } catch (error) {
+    if (error.code !== 'ER_BAD_FIELD_ERROR' || !(new RegExp('\\b' + column + '\\b')).test(error.sqlMessage || error.message || ''))
+      throw error
+    return {
+      rows: await select(connection, sql.replace(new RegExp('(?:[a-z]\\.)?' + column + ' AS comments'), 'NULL AS comments'), id),
+      available: false,
+    }
+  }
+}
+
 function readPermissions(row) {
   const value = row.permissions
   return { ...row, permissions: typeof value === 'string' ? JSON.parse(value) : (value ?? null) }
@@ -29,6 +43,13 @@ function readPermissions(row) {
 
 function writePermissions(row) {
   return row.permissions == null ? null : JSON.stringify(row.permissions)
+}
+
+function readComments(row) {
+  const value = row.comments
+  const comments = typeof value === 'string' ? JSON.parse(value) : value
+  const { comments: _comments, ...rest } = row
+  return comments?.length ? { ...rest, comments } : rest
 }
 
 export async function loadProject(connection, row, summary = false) {
@@ -44,19 +65,20 @@ export async function loadProject(connection, row, summary = false) {
     `,
     id
   )
-  const tasks = await select(
+  const taskRows = await selectReviewRows(
     connection,
     `
       SELECT
         t.id, t.title, t.description, t.status,
         COALESCE(t.assignee_id, '') AS assigneeId,
-        COALESCE(u.name, '') AS assignee
+        COALESCE(u.name, '') AS assignee, t.task_comments AS comments
       FROM tasks t
       LEFT JOIN users u ON u.id = t.assignee_id
       WHERE t.project_id = ?
       ORDER BY CAST(SUBSTRING(t.id, 4) AS UNSIGNED)
     `,
-    id
+    id,
+    'task_comments'
   )
   const project = {
     id,
@@ -66,7 +88,9 @@ export async function loadProject(connection, row, summary = false) {
     revision: row.revision,
     nextTaskNumber: row.next_task_number,
     members: members.map(readPermissions),
-    tasks,
+    tasks: taskRows.rows.map(readComments),
+    taskCommentsReady: taskRows.available,
+    _reviewCommentColumns: { tasks: taskRows.available },
     files: [],
     drafts: [],
     invites: [],
@@ -86,40 +110,53 @@ export async function loadProject(connection, row, summary = false) {
     await select(
       connection,
       `
-        SELECT id, token_hash AS hash, email, role, expires_at AS expiresAt, accepted, permissions
-        FROM project_invites
-        WHERE project_id = ?
-        ORDER BY expires_at DESC
+        SELECT i.id, i.token_hash AS hash, i.email, i.role, i.expires_at AS expiresAt, i.accepted, i.permissions,
+          a.actor_id AS inviterId,
+          COALESCE(u.name, JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.inviterName'))) AS inviterName,
+          u.photo_url AS inviterPhotoURL
+        FROM project_invites i
+        LEFT JOIN project_audit a ON a.id = (
+          SELECT e.id FROM project_audit e
+          WHERE e.project_id = i.project_id AND e.action = 'invites.create' AND e.target = i.id
+          ORDER BY e.id DESC LIMIT 1
+        )
+        LEFT JOIN users u ON u.id = a.actor_id
+        WHERE i.project_id = ?
+        ORDER BY i.expires_at DESC
       `,
       id
     )
-  ).map(invite => ({ ...readPermissions(invite), accepted: Boolean(invite.accepted) }))
-  project.drafts = await select(
+  ).map(({ inviterId, inviterName, inviterPhotoURL, ...invite }) => ({
+    ...readPermissions(invite), accepted: Boolean(invite.accepted),
+    ...(inviterName ? { inviter: { id: inviterId, name: inviterName, photoURL: inviterPhotoURL || null } } : {}),
+  }))
+  const draftRows = await selectReviewRows(
     connection,
     `
       SELECT
         id, path, base_version AS base, content,
         COALESCE(task_id, '') AS taskId,
-        note, author_id AS authorId, submission_id AS submissionId
+        note, author_id AS authorId, submission_id AS submissionId, review_comments AS comments
       FROM change_drafts
       WHERE project_id = ?
       ORDER BY id
     `,
     id
   )
+  project.drafts = draftRows.rows.map(readComments)
   const files = await select(
     connection,
     'SELECT path FROM files WHERE project_id = ? ORDER BY path',
     id
   )
-  const versions = await select(
+  const versionRows = await selectReviewRows(
     connection,
     `
       SELECT
         v.path, v.version_number AS number, v.content,
         v.author_id AS authorId, v.author_name AS author,
         v.published_at AS date, COALESCE(v.task_id, '') AS taskId,
-        v.note, v.request_id AS requestId, u.photo_url AS photoURL
+        v.note, v.request_id AS requestId, u.photo_url AS photoURL, v.review_comments AS comments
       FROM file_versions v
       LEFT JOIN users u ON u.id = v.author_id
       WHERE v.project_id = ?
@@ -127,10 +164,17 @@ export async function loadProject(connection, row, summary = false) {
     `,
     id
   )
+  const versions = versionRows.rows
+  project.reviewCommentsReady = draftRows.available && versionRows.available
+  project._reviewCommentColumns = {
+    tasks: taskRows.available,
+    change_drafts: draftRows.available,
+    file_versions: versionRows.available,
+  }
   const versionsByPath = new Map()
   for (const { path, ...version } of versions) {
     if (!versionsByPath.has(path)) versionsByPath.set(path, [])
-    versionsByPath.get(path).push(version)
+    versionsByPath.get(path).push(readComments(version))
   }
   project.files = files.map(({ path }) => ({
     path,
@@ -180,7 +224,7 @@ const tables = [
   {
     name: 'tasks',
     keys: 1,
-    columns: ['id', 'title', 'description', 'status', 'assignee_id'],
+    columns: ['id', 'title', 'description', 'status', 'assignee_id', 'task_comments'],
     rows: project =>
       project.tasks.map(task => [
         task.id,
@@ -188,6 +232,7 @@ const tables = [
         task.description || '',
         task.status,
         task.assigneeId || null,
+        task.comments?.length ? JSON.stringify(task.comments) : null,
       ]),
   },
   {
@@ -215,6 +260,7 @@ const tables = [
       'task_id',
       'note',
       'request_id',
+      'review_comments',
     ],
     rows: project =>
       project.files.flatMap(file =>
@@ -228,6 +274,7 @@ const tables = [
           version.taskId || null,
           version.note || '',
           version.requestId || null,
+          version.comments?.length ? JSON.stringify(version.comments) : null,
         ])
       ),
   },
@@ -243,6 +290,7 @@ const tables = [
       'note',
       'author_id',
       'submission_id',
+      'review_comments',
     ],
     rows: project =>
       project.drafts.map(draft => [
@@ -254,6 +302,7 @@ const tables = [
         draft.note || '',
         draft.authorId,
         draft.submissionId || null,
+        draft.comments?.length ? JSON.stringify(draft.comments) : null,
       ]),
   },
   {
@@ -325,7 +374,16 @@ async function insertProjectRows(connection, projectId, table, columns, rows) {
 
 export async function saveProjectRows(connection, project, previous) {
   const removed = []
-  for (const { name, keys, columns, rows } of tables) {
+  for (const table of tables) {
+    const { name, keys } = table
+    const commentIndex = table.columns.findIndex(column => ['review_comments', 'task_comments'].includes(column))
+    const missingComments = commentIndex >= 0 && project._reviewCommentColumns?.[name] === false
+    if (missingComments && table.rows(project).some(row => row[commentIndex] != null))
+      fail(503, 'Review comments need a workspace database update before they can be saved.')
+    const columns = table.columns.filter((_column, index) => !missingComments || index !== commentIndex)
+    const rows = value => table.rows(value).map(row =>
+      missingComments ? row.filter((_value, index) => index !== commentIndex) : row
+    )
     const key = row => JSON.stringify(row.slice(0, keys))
     const old = new Map((previous ? rows(previous) : []).map(row => [key(row), row]))
     const where = ['project_id', ...columns.slice(0, keys)]

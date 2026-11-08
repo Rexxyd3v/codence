@@ -138,20 +138,24 @@ export function AskAI({
   }, [context, messages.length, busy])
 
   const prompt = input.context === context ? input.text : ''
-  const canSend = canAskAI && files.length > 0 && (wholeProject || Boolean(file))
+  const canSend = canAskAI && (files.length > 0 || canUpload)
   let emptyTitle = 'Ask about the whole project'
   let emptyCopy = 'Explore what the project does, how the code fits together, or where to start.'
   if (!files.length) {
-    emptyTitle = 'No published files yet'
-    emptyCopy = 'Publish a file to start analyzing this project.'
+    emptyTitle = canUpload ? 'Start with a new file' : 'No published files yet'
+    emptyCopy = canUpload
+      ? 'Ask AI to create your first file, or upload code from your computer. You’ll review the draft before publishing.'
+      : 'Publish a file to start analyzing this project.'
   } else if (!canAskAI) {
     emptyTitle = 'AI access is restricted'
     emptyCopy = 'Ask the project Owner to grant AI access.'
   } else if (!wholeProject) {
-    emptyTitle = file ? 'Ask about ' + file.name : 'Choose a file to get started'
+    emptyTitle = file ? 'Ask about ' + file.name : 'What would you like to build?'
     emptyCopy = file
       ? 'Ask a question about this file or request an edit for review.'
-      : 'Use the file picker above to choose a published file.'
+      : canUpload
+        ? 'Ask a question or request a new file. Choose an existing file above when you want to edit it.'
+        : 'Ask a question about the project, or choose an existing file above for a closer look.'
   }
 
   function submit(event) {
@@ -165,7 +169,7 @@ export function AskAI({
       <Heading
         label="Project assistant"
         title="Ask AI"
-        description="Explore the project architecture or review code in a specific file."
+        description="Explore your project, request a new file, or review an edit."
       />
       <div className="assistant-layout">
         <section className="panel chat-panel">
@@ -204,7 +208,7 @@ export function AskAI({
             </div>
             {wholeProject ? (
               <p className="muted">
-                Analyze the file structure and published source across the project.
+                Ask about the project{canUpload ? ' or request a new file to review' : ''}.
               </p>
             ) : (
               files.length > 0 && (
@@ -236,6 +240,7 @@ export function AskAI({
                   </div>
                 )}
                 {!wholeProject &&
+                  file &&
                   canSend &&
                   demo &&
                   examples.map(example => (
@@ -325,7 +330,7 @@ export function AskAI({
                       kind="compact"
                       onClick={() => go('review-upload', { draft: message.draftId })}
                     >
-                      Review proposed edit
+                      {message.draftKind === 'new-file' ? 'Review new file' : 'Review proposed edit'}
                     </Button>
                   )}
                 </div>
@@ -338,8 +343,8 @@ export function AskAI({
               <input
                 aria-label="Ask a question or describe an edit"
                 placeholder={
-                  wholeProject
-                    ? 'Ask about the project…'
+                  wholeProject || !file
+                    ? 'Ask about the project or request a new file…'
                     : 'Ask about this file or request an edit…'
                 }
                 value={prompt}
@@ -363,7 +368,7 @@ export function AskAI({
                 : wholeProject
                   ? `Sends the project inventory and source excerpts or full files to ${provider} for analysis.`
                   : !file
-                    ? 'Choose a published file to enable the composer.'
+                    ? 'No file selected. Questions use project context; new files are saved as drafts for review.'
                     : `Sends this file to ${provider}. Proposed edits are saved as drafts.`}
             </small>
           </footer>
@@ -712,6 +717,7 @@ export function ProviderForm({
                   spellCheck={false}
                 />
                 <small>Choose a model available to your API account.</small>
+                {id === 'openai' && <small>OpenAI responses also require available API credits. Saving a key checks model access, not your credit balance.</small>}
               </label>
             </>
           )}
