@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from './ui.jsx'
 
-export default function ConfirmDialog({ title, children, confirmLabel, confirm, dismiss }) {
+export default function ConfirmDialog({ title, children, confirmLabel, confirmKind = 'danger', confirm, dismiss }) {
   const dialog = useRef(null)
   const [busy, setBusy] = useState(false)
   const titleId = useId()
@@ -50,7 +50,7 @@ export default function ConfirmDialog({ title, children, confirmLabel, confirm, 
           <Button data-cancel="" onClick={close} disabled={busy}>
             Cancel
           </Button>
-          <Button kind="danger" type="submit" busy={busy}>
+          <Button kind={confirmKind} type="submit" busy={busy}>
             {confirmLabel}
           </Button>
         </div>

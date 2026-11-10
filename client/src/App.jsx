@@ -21,6 +21,7 @@ import { Button, OperationBusy, Spinner } from './components/ui.jsx'
 import { createInvitationLink, invitationBaseUrl } from './data/invitationLink.js'
 import EmailAction from './pages/EmailAction.jsx'
 import { readEmailAction } from './data/emailAction.js'
+import ConfirmDialog from './components/ConfirmDialog.jsx'
 
 const emptyProject = {
   id: '',
@@ -89,6 +90,7 @@ function WorkspaceApp() {
   const [chats, setChats] = useState({})
   const [notice, setNotice] = useState('')
   const [operations, setOperations] = useState([])
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
   const currentProject =
     projects.find(entry => entry.id === projectId) || projects[0] || emptyProject
   const role = demoMode
@@ -328,6 +330,10 @@ function WorkspaceApp() {
   function signIn(account) {
     setUser(account)
     go('overview')
+  }
+
+  function requestSignOut() {
+    setConfirmSignOut(true)
   }
 
   async function signOut() {
@@ -1021,6 +1027,24 @@ function WorkspaceApp() {
     await selectProject(joined.id)
   }
 
+  const signOutDialog = confirmSignOut && (
+    <ConfirmDialog
+      title="Sign out of Codence?"
+      confirmLabel="Sign out"
+      confirmKind="primary"
+      confirm={async () => {
+        try {
+          await signOut()
+        } finally {
+          setConfirmSignOut(false)
+        }
+      }}
+      dismiss={() => setConfirmSignOut(false)}
+    >
+      <p>You'll need to sign in again to open your workspace.</p>
+    </ConfirmDialog>
+  )
+
   if (session.loading || (user && loadingProjects)) return <WorkspaceLoading />
   if (!demoMode && session.account && !user && session.error)
     return (
@@ -1028,8 +1052,9 @@ function WorkspaceApp() {
         <div className="auth-box">
           <p role="alert">{session.error}</p>
           <Button onClick={refreshAccount}>Retry</Button>
-          <Button onClick={signOut}>Sign out</Button>
+          <Button onClick={requestSignOut}>Sign out</Button>
         </div>
+        {signOutDialog}
       </main>
     )
   if (!user) return <Auth key={page} page={page} signIn={signIn} />
@@ -1362,7 +1387,7 @@ function WorkspaceApp() {
         page={page}
         project={project}
         user={user}
-        signOut={signOut}
+        signOut={requestSignOut}
         demo={demoMode}
         resumeDraft={resumeDraft}
         go={go}
@@ -1412,6 +1437,7 @@ function WorkspaceApp() {
         )}
         <React.Fragment key={screenKey}>{screen}</React.Fragment>
       </Workspace>
+      {signOutDialog}
     </OperationBusy.Provider>
   )
 }
