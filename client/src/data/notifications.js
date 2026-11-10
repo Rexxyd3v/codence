@@ -1,4 +1,10 @@
+import { activityNotificationId, draftNotificationId, taskNotificationId } from '../../../shared/notificationIds.mjs'
+
 export function projectNotifications(project, user) {
+  const member = project.members?.find(entry => user.id
+    ? entry.id === user.id
+    : entry.email === user.email || entry.name === user.name)
+  if (!member) return []
   const items = []
 
   for (const draft of project.drafts || []) {
@@ -15,13 +21,7 @@ export function projectNotifications(project, user) {
       description = 'The published file changed. Review this draft against the latest version.'
 
     items.push({
-      id: JSON.stringify([
-        'draft',
-        draft.id,
-        draft.submissionId || '',
-        draft.base,
-        current?.versions[0].number ?? null,
-      ]),
+      id: draftNotificationId(draft, project),
       category: canReview ? 'reviews' : 'drafts',
       label: conflict ? 'Resolve conflict' : canReview ? 'To review' : 'My draft',
       title: draft.path.split('/').at(-1),
@@ -38,13 +38,7 @@ export function projectNotifications(project, user) {
     if (!review && (!own || task.status === 'Done')) continue
 
     items.push({
-      id: JSON.stringify([
-        'task',
-        task.id,
-        task.status,
-        task.title,
-        task.assigneeId || task.assignee,
-      ]),
+      id: taskNotificationId(task),
       category: review ? 'reviews' : 'updates',
       label: review ? 'Task for review' : 'Assigned to you',
       title: task.title,
@@ -57,7 +51,7 @@ export function projectNotifications(project, user) {
 
   for (const entry of project.activity) {
     items.push({
-      id: JSON.stringify(['activity', entry.path, entry.date, entry.action, entry.author]),
+      id: activityNotificationId(entry),
       category: 'updates',
       label: 'Project update',
       title: entry.path.split('/').at(-1),
@@ -70,5 +64,6 @@ export function projectNotifications(project, user) {
     })
   }
 
-  return items
+  const allowed = project.notifications?.allowedIds
+  return Array.isArray(allowed) ? items.filter(item => allowed.includes(item.id)) : items
 }

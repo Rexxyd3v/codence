@@ -163,7 +163,7 @@ export default function Workspace({
           </a>
           <div className="topbar-actions">
             <Notifications
-              key={(user.id || user.email) + ':' + project.id}
+              key={(user.id || user.email) + ':' + project.id + ':' + (project.notifications?.membershipKey || '')}
               project={project}
               user={user}
               resumeDraft={resumeDraft}

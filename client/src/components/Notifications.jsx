@@ -46,8 +46,10 @@ export default function Notifications({
   const [filter, setFilter] = useState('all')
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
-  const storageKey = 'codence-notifications:' + (user.id || user.email) + ':' + project.id
-  const previousKey = project.legacyId
+  const membershipKey = project.notifications?.membershipKey
+  const storageKey = 'codence-notifications:' + (user.id || user.email) + ':' + project.id +
+    (membershipKey ? ':membership:' + membershipKey : '')
+  const previousKey = project.legacyId && !membershipKey
     ? 'codence-notifications:' + (user.id || user.email) + ':' + project.legacyId
     : null
   const [read, setRead] = useState(() => loadIds(storageKey, previousKey))

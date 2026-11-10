@@ -19,6 +19,8 @@ import WorkspaceLoading from './components/WorkspaceLoading.jsx'
 import { addTaskFileLinks } from './data/taskFiles.js'
 import { Button, OperationBusy, Spinner } from './components/ui.jsx'
 import { createInvitationLink, invitationBaseUrl } from './data/invitationLink.js'
+import EmailAction from './pages/EmailAction.jsx'
+import { readEmailAction } from './data/emailAction.js'
 
 const emptyProject = {
   id: '',
@@ -50,6 +52,11 @@ function publicationDate() {
 }
 
 export default function App() {
+  const [emailAction] = useState(() => readEmailAction(window.location.href))
+  return emailAction ? <EmailAction action={emailAction} /> : <WorkspaceApp />
+}
+
+function WorkspaceApp() {
   const [route, setRoute] = useState(readRoute)
   const [demoUser, setUser] = useStoredState('codence-user', null)
   const [demoProjects, setProjects] = useStoredState('codence-projects', starterProjects)

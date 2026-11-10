@@ -4,7 +4,10 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
-  sendPasswordResetEmail,
+  verifyPasswordResetCode,
+  confirmPasswordReset,
+  checkActionCode,
+  applyActionCode,
   signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -57,11 +60,23 @@ export function loginWithGoogle() {
 }
 
 export async function resetPassword(email) {
-  try {
-    await sendPasswordResetEmail(getFirebase(), email)
-  } catch (error) {
-    if (error.code !== 'auth/user-not-found') throw error
-  }
+  getFirebase()
+  return request('/auth/password-reset', { method: 'POST', body: { email } })
+}
+
+export async function verifyEmailAction(mode, code) {
+  const service = getFirebase()
+  if (mode === 'resetPassword') return verifyPasswordResetCode(service, code)
+  const expected = { verifyEmail: 'VERIFY_EMAIL', recoverEmail: 'RECOVER_EMAIL' }[mode]
+  const info = await checkActionCode(service, code)
+  if (!expected || info.operation !== expected)
+    throw Object.assign(new Error('This email link is invalid.'), { code: 'auth/invalid-action-code' })
+  await applyActionCode(service, code)
+  return info.data.email
+}
+
+export function finishPasswordReset(code, password) {
+  return confirmPasswordReset(getFirebase(), code, password)
 }
 
 export async function verifyEmail() {
@@ -86,6 +101,10 @@ export function authMessage(error) {
       'This email uses another sign-in method. Try your email and password.',
     'auth/too-many-requests': 'Too many attempts. Try again later.',
     'auth/network-request-failed': 'Could not reach Firebase. Check your connection and try again.',
+    'auth/expired-action-code': 'This link has expired. Request a new link and try again.',
+    'auth/invalid-action-code': 'This link is invalid or has already been used. Request a new link.',
+    'auth/weak-password': 'Use a stronger password with at least 8 characters.',
+    'auth/password-does-not-meet-requirements': 'This password does not meet the account security requirements. Try a stronger password.',
   }
   if (error.code?.startsWith('auth/'))
     return (

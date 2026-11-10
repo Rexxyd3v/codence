@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Brand, Button, Icon, Spinner } from '../components/ui.jsx'
 import AuthBackdrop from '../components/AuthBackdrop.jsx'
 import AnimatedLogo from '../components/AnimatedLogo.jsx'
+import AuthFeedback from '../components/AuthFeedback.jsx'
 import { student } from '../data/demo.js'
 import {
   auth,
@@ -22,15 +23,18 @@ export default function Auth({ page, signIn }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [errorTitle, setErrorTitle] = useState('')
 
   async function run(action, work) {
     setError('')
+    setErrorTitle('')
     setNotice('')
     setBusy(action)
     try {
       await work()
     } catch (error) {
       setError(authMessage(error))
+      if (resetting) setErrorTitle(error.status === 404 ? 'Account not found' : error.status === 400 ? 'Invalid email address' : 'Reset link not sent')
     } finally {
       setBusy('')
     }
@@ -41,11 +45,14 @@ export default function Auth({ page, signIn }) {
     const fields = Object.fromEntries(new FormData(event.currentTarget))
     run('form', async () => {
       if (resetting) {
-        if (!demoMode) await resetPassword(fields.email.trim())
+        const email = fields.email.trim()
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+          throw Object.assign(new Error('Enter a valid email address.'), { status: 400 })
+        if (!demoMode) await resetPassword(email)
         setNotice(
           demoMode
             ? 'Password reset is simulated in demo mode.'
-            : 'If the account exists, you’ll receive a password reset link.'
+            : `Check ${email} for your reset link. If it’s not in your inbox, check Spam.`
         )
       } else if (demoMode) {
         signIn({
@@ -96,7 +103,7 @@ export default function Auth({ page, signIn }) {
               Firebase setup is required to sign in.
             </p>
           )}
-          <form className="stack-form auth-form" onSubmit={submit}>
+          <form className="stack-form auth-form" onSubmit={submit} noValidate={resetting} onChange={resetting ? () => { setError(''); setNotice(''); setErrorTitle('') } : undefined}>
             {creating && (
               <>
                 <label>
@@ -135,6 +142,9 @@ export default function Auth({ page, signIn }) {
                 <input
                   name="email"
                   type="email"
+                  disabled={resetting && Boolean(busy)}
+                  aria-invalid={resetting && Boolean(error)}
+                  aria-describedby={resetting && error ? 'reset-email-error' : undefined}
                   autoComplete="email"
                   placeholder="you@example.com"
                   maxLength={254}
@@ -163,7 +173,7 @@ export default function Auth({ page, signIn }) {
             )}
             <Button kind="primary" type="submit" busy={busy === 'form'} disabled={Boolean(busy)}>
               {busy === 'form'
-                ? 'Please wait…'
+                ? resetting ? 'Sending reset link…' : 'Please wait…'
                 : creating
                   ? 'Create account'
                   : resetting
@@ -193,15 +203,14 @@ export default function Auth({ page, signIn }) {
               </button>
             </>
           )}
-          {error && (
+          {resetting && error && <div id="reset-email-error" className="auth-notice-wrap"><AuthFeedback tone="error" title={errorTitle}>{error}</AuthFeedback></div>}
+          {!resetting && error && (
             <p className="auth-feedback form-error" role="alert">
               {error}
             </p>
           )}
           {notice && (
-            <p className="auth-feedback" role="status">
-              {notice}
-            </p>
+            <AuthFeedback title={demoMode ? 'Demo preview' : 'Reset link sent'}>{notice}</AuthFeedback>
           )}
           <p className="auth-switch">
             {signingIn ? (
