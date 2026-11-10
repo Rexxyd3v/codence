@@ -85,7 +85,7 @@ The active local configuration uses TiDB. The completed transfer preserved proje
 ```sh
 npm run lint
 npm test
-node --test client/tests/invitation-link.test.js client/tests/profile-render.test.js
+node --test client/tests/api-error.test.js client/tests/invitation-link.test.js client/tests/profile-render.test.js
 npm run build
 ```
 
@@ -96,6 +96,8 @@ The server tests use an in-memory store and stubbed authentication/providers. Fo
 ### Deploy to Vercel
 
 The root [vercel.json](vercel.json) builds client/dist/ and routes /api requests to [api/index.mjs](api/index.mjs). Both use one deployment URL. The entry exports Express without starting another HTTP listener. Private environment files and migration backups are excluded from deployment.
+
+The server scopes a jose 5.10.0 override to jwks-rsa, Firebase Admin's signing-key dependency. It provides both CommonJS and ESM exports and avoids the ERR_REQUIRE_ESM startup failure in serverless loaders that cannot require an ESM-only package. Keep server/package.json and server/package-lock.json together when deploying. The Vercel regression test disables native require(esm), loads the real API entry, and checks signing-key conversion against valid and tampered RSA signatures. See the [upstream compatibility report](https://github.com/auth0/node-jwks-rsa/issues/507).
 
 1. Push the current project code, vercel.json, api/index.mjs, and server/certs/isrgrootx1.pem to your Git repository. Keep .env files and server/backups/ private.
 2. In Vercel, choose Add New → Project and import that repository. Use the repository root, not client/ or server/.
