@@ -1,7 +1,39 @@
 import { randomUUID } from 'node:crypto'
 import { fail } from '../services/validation.js'
+import { notificationCandidates } from '../../../shared/notificationIds.mjs'
+import { notificationTarget } from '../services/notifications.js'
 
 export const projectColumns = 'id, legacy_id, name, description, revision, next_task_number'
+
+export async function loadNotificationAudit(connection, project) {
+  const [memberships] = await connection.execute(`
+    SELECT CAST(a.id AS CHAR) AS id, a.actor_id AS actorId, a.action, a.target, a.details,
+      DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt
+    FROM project_audit a
+    JOIN (
+      SELECT actor_id, MAX(id) AS id FROM project_audit
+      WHERE project_id = ? AND action = 'invites.accept' GROUP BY actor_id
+    ) latest ON latest.id = a.id
+  `, [project.id])
+  const targets = [...new Set(notificationCandidates(project).map(item => notificationTarget(item.id)))]
+  let updates = []
+  if (targets.length) {
+    const [rows] = await connection.execute(`
+      SELECT CAST(a.id AS CHAR) AS id, a.actor_id AS actorId, a.action, a.target, a.details
+      FROM project_audit a
+      JOIN (
+        SELECT target, MAX(id) AS id FROM project_audit
+        WHERE project_id = ? AND action = 'notifications.emit'
+          AND target IN (${targets.map(() => '?').join(', ')})
+        GROUP BY target
+      ) latest ON latest.id = a.id
+    `, [project.id, ...targets])
+    updates = rows
+  }
+  project._notificationAudit = [...memberships, ...updates]
+    .map(row => ({ ...row, details: typeof row.details === 'string' ? JSON.parse(row.details) : row.details }))
+    .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0)
+}
 
 export async function inTransaction(pool, work) {
   const connection = await pool.getConnection()
@@ -98,7 +130,10 @@ export async function loadProject(connection, row, summary = false) {
     nextVersionByPath: {},
     taskFileLinks: [],
   }
-  if (summary) return project
+  if (summary) {
+    await loadNotificationAudit(connection, project)
+    return project
+  }
 
   project.taskFileLinks = await select(
     connection,
@@ -210,6 +245,7 @@ export async function loadProject(connection, row, summary = false) {
     id
   )
   project.nextVersionByPath = Object.fromEntries(counters.map(row => [row.path, row.next_version]))
+  await loadNotificationAudit(connection, project)
   return project
 }
 

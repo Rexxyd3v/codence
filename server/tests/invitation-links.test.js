@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApp } from '../src/app.js'
 import { createProject, hashInvite } from '../src/services/projects.js'
+import { recordNotificationEvents } from '../src/services/notifications.js'
 
 async function fixture(t) {
   const identity = id => ({ id, name: id, email: id + '@example.com', emailVerified: id !== 'unverified' })
@@ -12,9 +13,10 @@ async function fixture(t) {
     byEmail: async email => registered.find(user => user.email === email),
     syncUser: async person => person,
     get: async () => structuredClone(project),
-    change: async (_id, work) => {
+    change: async (_id, work, actor) => {
       const fresh = structuredClone(project)
       const result = work(fresh)
+      recordNotificationEvents(fresh, project, actor)
       project = fresh
       return { project: structuredClone(project), result }
     },
@@ -137,4 +139,20 @@ test('the removed automatic-email endpoint no longer creates invitations', async
   const api = await fixture(t)
   await api.request('owner', '/invites/send', { email: 'recipient@example.com', role: 'Viewer' }, 404)
   assert.equal(api.project().invites.length, 0)
+})
+
+test('accepting an invitation skips old notifications and receives later task updates', async t => {
+  const api = await fixture(t)
+  api.project().tasks.push({ id: 'SP-01', title: 'Existing review', status: 'For review', assigneeId: 'owner', description: '' })
+  api.project().activity.push({ path: 'old.py', author: 'owner', date: '2026-01-01T00:00:00Z', action: 'published v1' })
+  const invite = await api.request('owner', '/invites', { email: 'recipient@example.com', role: 'Editor' })
+  const joined = await api.request('recipient', '/join', { token: invite.token })
+  assert.deepEqual(joined.notifications.allowedIds, [])
+  assert(joined.notifications.membershipKey)
+  assert.equal(joined.activity.length, 1)
+  await api.request('owner', '/tasks/SP-01', { title: 'Updated review', status: 'For review', assigneeId: 'owner', description: '' }, 200, 'PATCH')
+  const refreshed = await api.request('recipient', '', undefined, 200, 'GET')
+  assert.equal(refreshed.notifications.allowedIds.length, 1)
+  assert.match(refreshed.notifications.allowedIds[0], /Updated review/)
+  assert.equal(refreshed.notifications.membershipKey, joined.notifications.membershipKey)
 })

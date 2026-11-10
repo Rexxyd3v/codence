@@ -118,7 +118,7 @@ export function assistantRoutes(
         saveDraft(fresh, draft)
         checkProjectSize(fresh)
         return draft.id
-      })
+      }, identity)
       return response.json({
         answer: result.answer, coverage, draftId: saved.result, draftKind: 'new-file',
         project: publicProject(saved.project, identity),
@@ -181,7 +181,7 @@ export function assistantRoutes(
       saveDraft(fresh, draft)
       checkProjectSize(fresh)
       return draft.id
-    })
+    }, identity)
     response.json({
       answer: result.answer,
       project: publicProject(saved.project, identity),

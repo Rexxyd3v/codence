@@ -79,13 +79,16 @@ The active local configuration uses TiDB. The completed transfer preserved proje
 - Ask AI works without an uploaded file and can propose a new file or edits for review. Proposals require explicit publishing and cannot overwrite an existing path as a new file.
 - Personal Claude/OpenAI keys are encrypted on the server. Connecting a key validates model access; generating responses also requires available provider credits.
 - Non-Google accounts can upload a profile photo in Profile. Google accounts use their Google profile photo.
+- Password reset validates the email against the registered Codence and Firebase accounts, then requests Firebase's PASSWORD_RESET email through its REST API. The green sent confirmation appears only after Firebase accepts the request; invalid/unregistered emails and provider failures show red feedback. Demo mode simulates the request. The endpoint is rate limited. Actual inbox delivery still depends on the email provider.
+- Firebase email links open the custom Codence page when their action URL is configured. The page verifies the one-time code before asking for a new password and requires matching passwords. It also handles email verification and email restoration, since Firebase applies the action URL to its email templates. After deploying, open Firebase Authentication → Templates → Password reset → Edit → Customize action URL, set https://codence-rho.vercel.app/ (or your current deployed origin), and save. Request a fresh email afterward; already-sent links keep their original URL. No email action URL or password is returned by the public reset-request endpoint.
+- Notifications belong to the current account, project, and membership. Accepting an invitation starts without historical alerts; updates notify members present when they occurred. Removing and re-inviting someone starts a new notification boundary. Project history stays available through the normal project views. The existing project_audit table stores notification recipients and membership boundaries, so no schema migration is needed. Older invitations use known activity timestamps; undated historical task/draft alerts are withheld until another change occurs.
 
 ## Checks
 
 ```sh
 npm run lint
 npm test
-node --test client/tests/api-error.test.js client/tests/invitation-link.test.js client/tests/profile-render.test.js
+node --test client/tests/api-error.test.js client/tests/email-action.test.js client/tests/invitation-link.test.js client/tests/profile-render.test.js
 npm run build
 ```
 
@@ -145,6 +148,7 @@ server/
   src/services/        Permissions, publishing, validation, and AI providers
   tests/               Server tests
   backups/             Private local migration backups; ignored by Git
+shared/                Notification identifiers used by the client and API
 package.json           Root setup, development, build, and test commands
 api/index.mjs          Vercel API entry using the existing Express app
 vercel.json            Vercel build, API routing, and function configuration

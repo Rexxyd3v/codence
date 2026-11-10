@@ -52,11 +52,12 @@ export function projectRoutes(store, authenticate) {
         project.members.push({ ...identity, role: invite.role, permissions: invite.permissions ?? null })
         recordAudit(project, identity, 'invites.accept', invite.id, {
           role: invite.role, permissions: invite.permissions,
+          membershipId: randomUUID(), notificationPolicy: 1,
         })
       }
       invite.accepted = true
       checkProjectSize(project)
-    })
+    }, identity)
     return publicProject(project, identity)
   }
 
@@ -108,7 +109,7 @@ export function projectRoutes(store, authenticate) {
         const result = operation(project, request)
         checkProjectSize(project)
         return result
-      })
+      }, request.identity)
       if (result?.deleteProject) return response.sendStatus(204)
       response.status(result?.conflict ? 409 : 200).json({
         project: publicProject(project, request.identity),

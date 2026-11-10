@@ -5,10 +5,12 @@ import {
   deleteProjectRows,
   inTransaction,
   loadProject,
+  loadNotificationAudit,
   projectColumns,
   saveAuditEvents,
   saveProjectRows,
 } from './workspace.js'
+import { recordNotificationEvents } from '../services/notifications.js'
 
 function projectKey(value) {
   const text = String(value)
@@ -213,7 +215,7 @@ export const store = {
     })
     project.id = id
   },
-  async change(id, operation) {
+  async change(id, operation, identity) {
     await projectDatabaseReady()
     const key = projectKey(id)
     return inTransaction(database(), async connection => {
@@ -225,6 +227,7 @@ export const store = {
       const project = await loadProject(connection, rows[0])
       const previous = structuredClone(project)
       const result = operation(project)
+      recordNotificationEvents(project, previous, identity)
       await saveAuditEvents(connection, project)
       if (result?.deleteProject) await deleteProjectRows(connection, project.id)
       else {
@@ -238,6 +241,7 @@ export const store = {
           `,
           [project.name, project.description, project.revision, project.nextTaskNumber, project.id]
         )
+        await loadNotificationAudit(connection, project)
       }
       return { project, result }
     })

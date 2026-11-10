@@ -5,13 +5,20 @@ import { rateLimit } from 'express-rate-limit'
 import { emailAddress, fail, field, usernameValue } from '../services/validation.js'
 import { firebaseAdmin } from '../config/firebase.js'
 import { profilePhoto } from '../services/profilePhoto.js'
+import { sendPasswordReset } from '../services/passwordReset.js'
 
-export function accountRoutes(store, authenticate) {
+export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmin } = {}) {
   const router = Router()
   const limit = rateLimit({
     windowMs: 60_000,
     limit: 15,
     message: { error: 'Too many attempts. Try again in a minute.' },
+  })
+
+  router.post('/auth/password-reset', limit, async (request, response) => {
+    const email = emailAddress(request.body?.email)
+    await sendPasswordReset(store, firebaseAuth, email)
+    response.json({ sent: true })
   })
 
   router.post('/auth/register', limit, async (request, response) => {

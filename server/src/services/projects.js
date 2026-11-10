@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { fail, field } from './validation.js'
 import { can, effectivePermissions, projectMember, recordAudit } from './permissions.js'
 import { uploadLimits } from '../config/uploadLimits.js'
+import { notificationScope } from './notifications.js'
 
 const roles = ['Owner', 'Editor', 'Viewer']
 export const statuses = ['To do', 'In progress', 'For review', 'Done']
@@ -15,18 +16,19 @@ export function memberRole(project, identity, required = 'Viewer') {
 
 export function publicProject(project, identity) {
   const member = projectMember(project, identity)
-  const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, ...data } = project
+  const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, _notificationAudit, ...data } = project
+  const drafts = data.drafts.filter(
+    draft => (can(member, 'files.draft') && draft.authorId === identity.id) ||
+      (can(member, 'files.publish') && draft.submissionId)
+  )
   return {
     ...data,
+    notifications: notificationScope({ ...project, drafts }, identity),
     access: effectivePermissions(member),
     members: data.members.map(({ permissions, ...entry }) =>
       member.role === 'Owner' ? { ...entry, permissions } : entry
     ),
-    drafts: data.drafts.filter(
-      draft =>
-        (can(member, 'files.draft') && draft.authorId === identity.id) ||
-        (can(member, 'files.publish') && draft.submissionId)
-    ),
+    drafts,
     invites:
       member.role === 'Owner'
         ? invites.map(({ id, email, role, expiresAt, accepted, permissions, inviter }) => ({
@@ -265,7 +267,7 @@ export function addReviewComment(project, identity, target, body, submitted = fa
 
 export function checkProjectSize(project) {
   const storedProject = JSON.stringify(project, (key, value) =>
-    key === 'photoURL' ? undefined : value
+    key === 'photoURL' || key === '_notificationAudit' ? undefined : value
   )
   if (Buffer.byteLength(storedProject) > uploadLimits.projectBytes) {
     fail(409, 'This project reached its 25 MB storage limit, including versions and drafts.')

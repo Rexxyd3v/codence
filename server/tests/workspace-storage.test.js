@@ -13,6 +13,10 @@ const metadata = {
 test('relational rows reconstruct ordered versions and project membership', async () => {
   const connection = {
     async execute(sql, params) {
+      if (sql.includes("action = 'invites.accept'") || sql.includes("action = 'notifications.emit'")) {
+        assert.equal(params[0], metadata.id)
+        return [[]]
+      }
       assert.deepEqual(params, [metadata.id])
       if (sql.includes('FROM project_members'))
         return [[{ id: 'alice', name: 'Alice', role: 'Owner' }]]
