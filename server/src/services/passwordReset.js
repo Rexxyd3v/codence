@@ -36,7 +36,6 @@ function codenceResetLink(generated, origin) {
 }
 
 export async function sendPasswordReset(store, firebaseAuth, email) {
-  const config = configuration()
   const account = await store.byEmail(email)
   if (!account) fail(404, 'No Codence account uses this email address.')
   const service = firebaseAuth()
@@ -49,6 +48,13 @@ export async function sendPasswordReset(store, firebaseAuth, email) {
   }
   if (user.disabled) fail(403, 'This account is disabled. Please contact the project owner.')
   if (user.uid !== account.id) fail(503, 'This account needs its sign-in settings checked by the project owner.')
+  const providers = user.providerData || []
+  if (!providers.some(provider => provider.providerId === 'password')) {
+    if (providers.some(provider => provider.providerId === 'google.com'))
+      fail(409, 'This account uses Google. Continue with Google to sign in.', { code: 'GOOGLE_SIGN_IN_REQUIRED' })
+    fail(409, 'This account does not use a password. Sign in using its connected provider.', { code: 'PASSWORD_SIGN_IN_REQUIRED' })
+  }
+  const config = configuration()
 
   let generated
   try {

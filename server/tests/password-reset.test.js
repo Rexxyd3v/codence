@@ -36,7 +36,10 @@ async function fixture(t, options = {}) {
   const firebaseAuth = () => ({
     getUserByEmail: async () => {
       if (options.firebaseMissing) throw Object.assign(new Error('Missing'), { code: 'auth/user-not-found' })
-      return { uid: options.wrongProject ? 'another-id' : 'member-id', disabled: options.disabled }
+      return {
+        uid: options.wrongProject ? 'another-id' : 'member-id', disabled: options.disabled,
+        providerData: options.providers === null ? undefined : (options.providers || ['password']).map(providerId => ({ providerId })),
+      }
     },
     generatePasswordResetLink: async email => {
       generated.push(email)
@@ -90,6 +93,44 @@ test('invalid and unregistered emails are rejected without sending any email', a
   assert.match(missing.data.error, /No Codence account/)
   assert.equal(api.calls.length, 0)
   assert.equal(api.generated.length, 0)
+})
+
+test('Google-only accounts are directed to Google sign-in before a reset code or email is created', async t => {
+  const api = await fixture(t, {
+    providers: ['google.com'],
+    env: { GMAIL_USER: undefined, GMAIL_APP_PASSWORD: undefined, PASSWORD_RESET_APP_URL: undefined },
+  })
+  const result = await api.request('member@example.com')
+  assert.equal(result.status, 409)
+  assert.deepEqual(result.data, {
+    error: 'This account uses Google. Continue with Google to sign in.',
+    code: 'GOOGLE_SIGN_IN_REQUIRED',
+  })
+  assert.equal(api.generated.length, 0)
+  assert.equal(api.transports.length, 0)
+  assert.equal(api.calls.length, 0)
+})
+
+test('accounts linked to both password and Google can still reset their Codence password', async t => {
+  const api = await fixture(t, { providers: ['google.com', 'password'] })
+  assert.equal((await api.request('member@example.com')).status, 200)
+  assert.equal(api.generated.length, 1)
+  assert.equal(api.calls.length, 1)
+})
+
+test('other providers and accounts without a password provider cannot create a password through reset', async t => {
+  for (const providers of [['github.com'], [], null]) {
+    await t.test(JSON.stringify(providers), async t => {
+      const api = await fixture(t, { providers })
+      const result = await api.request('member@example.com')
+      assert.equal(result.status, 409)
+      assert.equal(result.data.code, 'PASSWORD_SIGN_IN_REQUIRED')
+      assert.match(result.data.error, /connected provider/)
+      assert.equal(api.generated.length, 0)
+      assert.equal(api.transports.length, 0)
+      assert.equal(api.calls.length, 0)
+    })
+  }
 })
 
 test('missing Firebase accounts, disabled users, and project mismatches cannot report success', async t => {

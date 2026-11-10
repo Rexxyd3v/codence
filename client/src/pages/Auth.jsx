@@ -34,7 +34,12 @@ export default function Auth({ page, signIn }) {
       await work()
     } catch (error) {
       setError(authMessage(error))
-      if (resetting) setErrorTitle(error.status === 404 ? 'Account not found' : error.status === 400 ? 'Invalid email address' : 'Reset link not sent')
+      if (resetting) setErrorTitle(
+        error.data?.code === 'GOOGLE_SIGN_IN_REQUIRED' ? 'Use Google sign-in'
+          : error.data?.code === 'PASSWORD_SIGN_IN_REQUIRED' ? 'Use your connected sign-in method'
+            : error.status === 404 ? 'Account not found'
+              : error.status === 400 ? 'Invalid email address' : 'Reset link not sent'
+      )
     } finally {
       setBusy('')
     }
