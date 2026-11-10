@@ -51,6 +51,8 @@ VITE_* settings are public and included in the frontend build. Restart Vite or r
 | MYSQL_CA_PEM | Optional inline PEM with literal \n separators; takes priority over MYSQL_CA_FILE |
 | FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY | Firebase project ID and the web app's API key |
 | FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY | Firebase Admin service-account credentials |
+| GMAIL_USER, GMAIL_APP_PASSWORD | Gmail sender address and its 16-character Google App Password; used only by the backend for password reset emails |
+| PASSWORD_RESET_APP_URL | Frontend origin for reset links, e.g. https://codence-rho.vercel.app/; must use HTTPS except for explicit localhost development |
 | GOOGLE_APPLICATION_CREDENTIALS | Alternative to inline Admin credentials: an absolute path to the service-account JSON outside the repository |
 | GEMINI_API_KEY, GEMINI_MODEL | Shared default assistant credentials and model |
 | AI_KEY_ENCRYPTION_SECRET | Stable secret encrypting saved personal AI keys; retain the existing value |
@@ -79,8 +81,8 @@ The active local configuration uses TiDB. The completed transfer preserved proje
 - Ask AI works without an uploaded file and can propose a new file or edits for review. Proposals require explicit publishing and cannot overwrite an existing path as a new file.
 - Personal Claude/OpenAI keys are encrypted on the server. Connecting a key validates model access; generating responses also requires available provider credits.
 - Non-Google accounts can upload a profile photo in Profile. Google accounts use their Google profile photo.
-- Password reset validates the email against the registered Codence and Firebase accounts, then requests Firebase's PASSWORD_RESET email through its REST API. The green sent confirmation appears only after Firebase accepts the request; invalid/unregistered emails and provider failures show red feedback. Demo mode simulates the request. The endpoint is rate limited. Actual inbox delivery still depends on the email provider.
-- Firebase email links open the custom Codence page when their action URL is configured. The page verifies the one-time code before asking for a new password and requires matching passwords. It also handles email verification and email restoration, since Firebase applies the action URL to its email templates. After deploying, open Firebase Authentication → Templates → Password reset → Edit → Customize action URL, set https://codence-rho.vercel.app/ (or your current deployed origin), and save. Request a fresh email afterward; already-sent links keep their original URL. No email action URL or password is returned by the public reset-request endpoint.
+- Password reset validates the email against registered Codence and Firebase accounts, generates a one-time code with Firebase Admin, and sends a Codence email through Gmail SMTP. Its button opens the dark Codence reset page directly at PASSWORD_RESET_APP_URL. This does not require changing Firebase's email template Action URL. The page verifies the code before asking for a new password and requires matching passwords. The code and password are never returned by the public reset-request endpoint.
+- The green sent confirmation appears only after Gmail accepts the recipient; invalid/unregistered emails, missing sender configuration, and delivery failures show red feedback. Actual inbox delivery still depends on Gmail and the recipient's spam filtering. Demo mode simulates the request. The endpoint is rate limited. Existing emails keep their old destination, so request a new email after deploying this flow. Firebase's separate verification/restoration emails retain their configured action URL; the Codence page can also handle those actions if configured later.
 - Notifications belong to the current account, project, and membership. Accepting an invitation starts without historical alerts; updates notify members present when they occurred. Removing and re-inviting someone starts a new notification boundary. Project history stays available through the normal project views. The existing project_audit table stores notification recipients and membership boundaries, so no schema migration is needed. Older invitations use known activity timestamps; undated historical task/draft alerts are withheld until another change occurs.
 
 ## Checks
@@ -95,6 +97,25 @@ npm run build
 The server tests use an in-memory store and stubbed authentication/providers. For a live check, sign in, open an existing project, upload a file, inspect its history, and test an invitation with a second account.
 
 ## Production
+
+### Gmail password reset setup
+
+1. Choose a Gmail account to send Codence emails. This is one application sender, independent of project owners. Recipients can use any registered email provider.
+2. Enable [Google 2-Step Verification](https://myaccount.google.com/security), then create an [App Password](https://myaccount.google.com/apppasswords) named Codence. Some managed or protected Google accounts do not offer App Passwords. Use the generated 16-character App Password, not your normal Google password.
+3. In Vercel → Codence → Settings → Environment Variables, add the following for **Production**. Also add them for Preview only if those deployments should send real emails. These are backend variables: never prefix them with VITE_.
+
+```dotenv
+GMAIL_USER=your-sender@gmail.com
+GMAIL_APP_PASSWORD=your-16-character-app-password
+PASSWORD_RESET_APP_URL=https://codence-rho.vercel.app/
+```
+
+4. Keep the existing Firebase Admin credentials configured for the same Firebase project as the frontend. Authorize codence-rho.vercel.app in Firebase Authentication → Settings → Authorized domains. Leave the blocked template Action URL unchanged.
+5. Push all code changes, including server/package.json and server/package-lock.json, and redeploy. Changing Vercel variables requires a new deployment. Request a **new** reset email from the deployed app. The button should open https://codence-rho.vercel.app/?mode=resetPassword&oobCode=... and show the Codence password form. Test with your own registered account.
+
+For local testing, add the same three variables to the ignored server/.env and restart the API. Use PASSWORD_RESET_APP_URL=http://localhost:5173/ to open the local form, or retain the deployed URL to open the production form. Missing settings produce an error rather than falling back to Firebase's white page. Gmail may impose sending limits or reject sign-ins from a hosting provider; check the sender account if SMTP delivery fails. The backend uses verified TLS to smtp.gmail.com:465. Never paste the App Password into chat or commit it.
+
+This flow uses Firebase's [Admin-generated action links](https://firebase.google.com/docs/auth/admin/email-action-links), a custom Codence handler, and [Nodemailer Gmail SMTP](https://nodemailer.com/usage/using-gmail/).
 
 ### Deploy to Vercel
 

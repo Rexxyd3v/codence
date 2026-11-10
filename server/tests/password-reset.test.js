@@ -1,51 +1,84 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import axios from 'axios'
+import nodemailer from 'nodemailer'
 import { createApp } from '../src/app.js'
+import { readEmailAction } from '../../client/src/data/emailAction.js'
 
 async function fixture(t, options = {}) {
-  const originalKey = process.env.FIREBASE_WEB_API_KEY
-  process.env.FIREBASE_WEB_API_KEY = 'test-web-api-key'
-  t.after(() => {
-    if (originalKey === undefined) delete process.env.FIREBASE_WEB_API_KEY
-    else process.env.FIREBASE_WEB_API_KEY = originalKey
-  })
+  for (const [key, value] of Object.entries({
+    GMAIL_USER: 'sender@gmail.com', GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop',
+    PASSWORD_RESET_APP_URL: 'https://codence.example/', ...options.env,
+  })) {
+    const original = process.env[key]
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+    t.after(() => {
+      if (original === undefined) delete process.env[key]
+      else process.env[key] = original
+    })
+  }
   const calls = []
-  t.mock.method(axios, 'post', async (...args) => {
-    calls.push(args)
-    if (options.networkError) throw new Error('Private network details')
-    return options.response || { status: 200, data: { email: 'member@example.com' } }
+  const transports = []
+  t.mock.method(nodemailer, 'createTransport', config => {
+    transports.push(config)
+    return { sendMail: async message => {
+      calls.push(message)
+      if (options.networkError) throw new Error('Private SMTP password and reset code')
+      return options.delivery || { accepted: ['member@example.com'], rejected: [] }
+    } }
   })
+  const generated = []
   let lookups = 0
   const store = { byEmail: async email => {
     lookups++
     return email === 'member@example.com' ? { id: 'member-id', email } : undefined
   } }
-  const firebaseAuth = () => ({ getUserByEmail: async () => {
-    if (options.firebaseMissing) throw Object.assign(new Error('Missing'), { code: 'auth/user-not-found' })
-    return { uid: options.wrongProject ? 'another-id' : 'member-id', disabled: options.disabled }
-  } })
+  const firebaseAuth = () => ({
+    getUserByEmail: async () => {
+      if (options.firebaseMissing) throw Object.assign(new Error('Missing'), { code: 'auth/user-not-found' })
+      return { uid: options.wrongProject ? 'another-id' : 'member-id', disabled: options.disabled }
+    },
+    generatePasswordResetLink: async email => {
+      generated.push(email)
+      if (options.generationError) throw Object.assign(new Error('Private Firebase details'), { code: options.generationError })
+      return options.link ?? 'https://project.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=one-time-test-code&apiKey=private-test-key&continueUrl=https://untrusted.example'
+    },
+  })
   const server = await new Promise(resolve => {
     const listener = createApp({ store, firebaseAuth }).listen(0, '127.0.0.1', () => resolve(listener))
   })
   t.after(() => new Promise(resolve => server.close(resolve)))
-  return { calls, lookups: () => lookups, request: async email => {
+  return { calls, generated, transports, lookups: () => lookups, request: async email => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/password-reset`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-Host': 'untrusted.example' }, body: JSON.stringify({ email, returnUrl: 'https://untrusted.example' }),
     })
     return { status: response.status, data: await response.json() }
   } }
 }
 
-test('registered emails receive a real Firebase reset request before sent is acknowledged', async t => {
+test('registered emails get a Gmail message linking directly to the Codence reset page', async t => {
   const api = await fixture(t)
   const result = await api.request(' MEMBER@EXAMPLE.COM ')
   assert.equal(result.status, 200)
   assert.deepEqual(result.data, { sent: true })
   assert.equal(api.calls.length, 1)
-  assert.match(api.calls[0][0], /^https:\/\/identitytoolkit.googleapis.com\/v1\/accounts:sendOobCode\?key=/)
-  assert.deepEqual(api.calls[0][1], { requestType: 'PASSWORD_RESET', email: 'member@example.com' })
-  assert(!JSON.stringify(result.data).includes('test-web-api-key'))
+  assert.deepEqual(api.generated, ['member@example.com'])
+  const message = api.calls[0]
+  assert.equal(message.to, 'member@example.com')
+  assert.deepEqual(message.from, { name: 'Codence', address: 'sender@gmail.com' })
+  const link = message.text.match(/https:\/\/\S+/)[0]
+  assert.equal(new URL(link).origin, 'https://codence.example')
+  assert.deepEqual(readEmailAction(link), { mode: 'resetPassword', code: 'one-time-test-code' })
+  assert.match(message.html, /href="https:\/\/codence.example\/\?mode=resetPassword&amp;oobCode=one-time-test-code"/)
+  assert(!JSON.stringify(message).includes('untrusted.example'))
+  assert(!JSON.stringify(message).includes('private-test-key'))
+  assert(!JSON.stringify(result.data).includes('one-time-test-code'))
+  assert.equal(api.transports[0].host, 'smtp.gmail.com')
+  assert.equal(api.transports[0].port, 465)
+  assert.equal(api.transports[0].secure, true)
+  assert.equal(api.transports[0].auth.pass, 'abcdefghijklmnop')
+  assert.equal(api.transports[0].disableFileAccess, true)
+  assert.equal(api.transports[0].disableUrlAccess, true)
 })
 
 test('invalid and unregistered emails are rejected without sending any email', async t => {
@@ -56,6 +89,7 @@ test('invalid and unregistered emails are rejected without sending any email', a
   assert.equal(missing.status, 404)
   assert.match(missing.data.error, /No Codence account/)
   assert.equal(api.calls.length, 0)
+  assert.equal(api.generated.length, 0)
 })
 
 test('missing Firebase accounts, disabled users, and project mismatches cannot report success', async t => {
@@ -64,16 +98,19 @@ test('missing Firebase accounts, disabled users, and project mismatches cannot r
       const api = await fixture(t, options)
       assert.equal((await api.request('member@example.com')).status, status)
       assert.equal(api.calls.length, 0)
+      assert.equal(api.generated.length, 0)
     })
   }
 })
 
-test('Firebase delivery failures remain errors instead of a green sent confirmation', async t => {
+test('Firebase and Gmail failures cannot produce a green sent confirmation or leak private details', async t => {
   for (const [options, status] of [
     [{ networkError: true }, 502],
-    [{ response: { status: 400, data: { error: { message: 'EMAIL_NOT_FOUND' } } } }, 404],
-    [{ response: { status: 400, data: { error: { message: 'TOO_MANY_ATTEMPTS_TRY_LATER' } } } }, 429],
-    [{ response: { status: 500, data: { error: { message: 'Private provider details' } } } }, 502],
+    [{ generationError: 'auth/user-not-found' }, 404],
+    [{ generationError: 'auth/too-many-requests' }, 429],
+    [{ generationError: 'auth/internal-error' }, 502],
+    [{ delivery: { accepted: [], rejected: ['member@example.com'] } }, 502],
+    [{ delivery: { accepted: ['another@example.com'], rejected: [] } }, 502],
   ]) {
     await t.test(String(status) + JSON.stringify(options), async t => {
       const api = await fixture(t, options)
@@ -81,8 +118,45 @@ test('Firebase delivery failures remain errors instead of a green sent confirmat
       assert.equal(result.status, status)
       assert.equal(result.data.sent, undefined)
       assert(!JSON.stringify(result.data).includes('Private'))
+      assert(!JSON.stringify(result.data).includes('one-time-test-code'))
     })
   }
+})
+
+test('missing or unsafe mail configuration fails before generating or emailing a reset code', async t => {
+  for (const env of [
+    { GMAIL_USER: undefined }, { GMAIL_USER: 'Sender <sender@gmail.com>' },
+    { GMAIL_APP_PASSWORD: undefined }, { GMAIL_APP_PASSWORD: 'short' },
+    { PASSWORD_RESET_APP_URL: undefined }, { PASSWORD_RESET_APP_URL: 'invalid' },
+    { PASSWORD_RESET_APP_URL: 'http://codence.example' },
+    { PASSWORD_RESET_APP_URL: 'https://name:password@codence.example' },
+    { PASSWORD_RESET_APP_URL: 'https://codence.example/?redirect=bad' },
+    { PASSWORD_RESET_APP_URL: 'https://codence.example/#reset' },
+    { PASSWORD_RESET_APP_URL: 'https://codence.example/other-page' },
+  ]) {
+    await t.test(JSON.stringify(env), async t => {
+      const api = await fixture(t, { env })
+      assert.equal((await api.request('member@example.com')).status, 503)
+      assert.equal(api.calls.length, 0)
+      assert.equal(api.generated.length, 0)
+    })
+  }
+})
+
+test('malformed generated links are never emailed', async t => {
+  for (const link of ['invalid', 'https://project.firebaseapp.com/?mode=verifyEmail&oobCode=wrong-action', 'https://project.firebaseapp.com/?mode=resetPassword']) {
+    await t.test(link, async t => {
+      const api = await fixture(t, { link })
+      assert.equal((await api.request('member@example.com')).status, 502)
+      assert.equal(api.calls.length, 0)
+    })
+  }
+})
+
+test('local development can explicitly send links to the local Codence reset page', async t => {
+  const api = await fixture(t, { env: { PASSWORD_RESET_APP_URL: 'http://localhost:5173' } })
+  assert.equal((await api.request('member@example.com')).status, 200)
+  assert.match(api.calls[0].text, /http:\/\/localhost:5173\/\?mode=resetPassword&oobCode=/)
 })
 
 test('password reset requests are rate limited', async t => {
