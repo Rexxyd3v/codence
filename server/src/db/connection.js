@@ -1,5 +1,7 @@
 import mysql from 'mysql2/promise'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { fail } from '../services/validation.js'
 
 let pool
@@ -14,7 +16,8 @@ export function database() {
   const caFile = process.env.MYSQL_CA_FILE
   let ca
   if (tls && caPem) ca = caPem.replace(/\\n/g, '\n')
-  else if (tls && caFile) ca = readFileSync(caFile, 'utf8')
+  else if (tls && caFile)
+    ca = readFileSync(resolve(fileURLToPath(new URL('../../', import.meta.url)), caFile), 'utf8')
   pool = mysql.createPool({
     host: process.env.MYSQL_HOST,
     port: Number(process.env.MYSQL_PORT || 3306),

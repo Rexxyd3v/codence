@@ -1,0 +1,9 @@
+**/node_modules/**
+**/dist/**
+**/.env
+**/.env.*
+server/backups/**
+coverage/**
+test-results/**
+playwright-report/**
+*.log

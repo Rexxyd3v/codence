@@ -3,9 +3,8 @@ dist/
 *.log
 .env
 .env.*
-!.env.example
-/server/aiven-ca.pem
 /server/backups/
 coverage/
 test-results/
 playwright-report/
+.vercel/

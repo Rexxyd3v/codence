@@ -115,11 +115,13 @@ export async function loadProject(connection, row, summary = false) {
           COALESCE(u.name, JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.inviterName'))) AS inviterName,
           u.photo_url AS inviterPhotoURL
         FROM project_invites i
-        LEFT JOIN project_audit a ON a.id = (
-          SELECT e.id FROM project_audit e
-          WHERE e.project_id = i.project_id AND e.action = 'invites.create' AND e.target = i.id
-          ORDER BY e.id DESC LIMIT 1
-        )
+        LEFT JOIN (
+          SELECT project_id, target, MAX(id) AS id
+          FROM project_audit
+          WHERE action = 'invites.create'
+          GROUP BY project_id, target
+        ) latest ON latest.project_id = i.project_id AND latest.target = i.id
+        LEFT JOIN project_audit a ON a.id = latest.id
         LEFT JOIN users u ON u.id = a.actor_id
         WHERE i.project_id = ?
         ORDER BY i.expires_at DESC
