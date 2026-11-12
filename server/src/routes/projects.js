@@ -26,8 +26,11 @@ import {
 } from '../services/permissions.js'
 import { uploadLimits } from '../config/uploadLimits.js'
 import { rateLimit } from 'express-rate-limit'
+import { deliverInvitation, invitationEmailConfiguration } from '../services/invitationEmail.js'
+import { firebaseAdmin, googlePhotoURL } from '../config/firebase.js'
+import { inviteSearch } from '../../../shared/inviteSearch.mjs'
 
-export function projectRoutes(store, authenticate) {
+export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmin } = {}) {
   const router = Router()
   router.use('/projects', authenticate)
   const parseMetadata = json({ limit: '2mb' })
@@ -425,11 +428,11 @@ export function projectRoutes(store, authenticate) {
     })
   )
 
-  function createInvitation(project, request) {
-    const email = emailAddress(request.body?.email)
+  function createInvitation(project, request, recipient) {
+    const email = emailAddress(recipient.email)
     const role = request.body?.role
     if (!['Editor', 'Viewer'].includes(role)) fail(400, 'Choose Editor or Viewer.')
-    if (project.members.some(member => member.email === email))
+    if (project.members.some(member => member.id === recipient.id || member.email === email))
       fail(409, 'This person is already a project member.')
     project.invites = project.invites.filter(
       invite => !invite.accepted && invite.expiresAt > Date.now() && invite.email !== email
@@ -449,13 +452,44 @@ export function projectRoutes(store, authenticate) {
   }
   const inviteLimit = rateLimit({ windowMs: 60_000, limit: 12,
     keyGenerator: request => request.identity.id,
-    message: { error: 'Too many invitations. Wait a minute before generating another link.' },
+    message: { error: 'Too many invitations. Wait a minute before sending another.' },
   })
+  async function firebaseRecipient(lookup) {
+    const auth = firebaseAuth()
+    let user
+    try {
+      user = await lookup(auth)
+    } catch (error) {
+      if (['auth/user-not-found', 'auth/invalid-email'].includes(error.code)) return
+      fail(502, 'Could not check Firebase accounts. Try again.')
+    }
+    if (!user.email || user.disabled) return
+    const email = user.email.toLowerCase()
+    const google = user.providerData?.find(provider => provider.providerId === 'google.com')
+    return {
+      id: user.uid,
+      email,
+      name: (user.displayName?.trim() || google?.displayName?.trim() || email.split('@')[0]).slice(0, 100),
+      username: null,
+      photoURL: googlePhotoURL(user.photoURL) || googlePhotoURL(google?.photoURL),
+    }
+  }
+
+  async function recipientByEmail(email) {
+    return await store.byEmail(email) || firebaseRecipient(auth => auth.getUserByEmail(email))
+  }
+
   async function registeredRecipient(request) {
     memberRole(await store.get(request.params.id), request.identity, 'Owner')
-    const email = emailAddress(request.body?.email)
-    if (!await store.byEmail(email)) fail(404, 'Account not found. Ask your teammate to create a Codence account first.')
-    return email
+    let recipient
+    if (request.body?.recipientId !== undefined) {
+      const id = field(request.body.recipientId, 'Recipient', 128)
+      recipient = await store.user(id) || await firebaseRecipient(auth => auth.getUser(id))
+    } else {
+      recipient = await recipientByEmail(emailAddress(request.body?.email))
+    }
+    if (!recipient) fail(404, 'Account not found. Ask your teammate to create a Codence account first.')
+    return recipient
   }
   const lookupLimit = rateLimit({ windowMs: 60_000, limit: 40,
     keyGenerator: request => request.identity.id,
@@ -465,12 +499,41 @@ export function projectRoutes(store, authenticate) {
     await registeredRecipient(request)
     response.json({ found: true })
   })
-  const generateInvitation = mutate('Owner', (project, request) => {
-    return { token: createInvitation(project, request).token }
+  router.post('/projects/:id/invites/recipients', lookupLimit, async (request, response) => {
+    const project = await store.get(request.params.id)
+    memberRole(project, request.identity, 'Owner')
+    const search = inviteSearch(field(request.body?.query, 'Search', 254).toLowerCase())
+    let accounts = []
+    if (search?.type === 'email') {
+      const account = await recipientByEmail(search.value)
+      if (account) {
+        if (project.members.some(member => member.id === account.id || member.email === account.email))
+          fail(409, 'This person is already a project member.')
+        accounts = [account]
+      }
+    } else if (search) {
+      accounts = await store.searchInviteUsers(project.id, search.value, search.type === 'username')
+    }
+    response.json({ accounts: accounts.map(({ id, name, username, photoURL }) => ({ id, name, username, photoURL })) })
   })
   router.post('/projects/:id/invites', inviteLimit, async (request, response) => {
-    await registeredRecipient(request)
-    await generateInvitation(request, response)
+    const recipient = await registeredRecipient(request)
+    const config = invitationEmailConfiguration()
+    const { project, result: { token, invite } } = await store.change(request.params.id, project => {
+      memberRole(project, request.identity, 'Owner')
+      const result = createInvitation(project, request, recipient)
+      checkProjectSize(project)
+      return result
+    }, request.identity)
+    try {
+      await deliverInvitation(config, project, invite, token)
+    } catch (error) {
+      await store.change(project.id, current => {
+        current.invites = current.invites.filter(entry => entry.id !== invite.id || entry.accepted)
+      }, request.identity).catch(() => console.error('Could not remove an undelivered invitation.'))
+      throw error
+    }
+    response.json({ project: publicProject(project, request.identity), sent: true, email: invite.email })
   })
   router.post('/projects/:id/invites/preview', async (request, response) => {
     const hash = hashInvite(field(request.body?.token, 'Invitation', 64))

@@ -35,7 +35,6 @@ Local settings live in client/.env and server/.env. Both files are ignored by Gi
 | API_PROXY_TARGET | Local API address; defaults to http://127.0.0.1:3001 |
 | VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_APP_ID | Firebase web app settings |
 | VITE_DEMO_MODE | false for live accounts; true for the optional browser-only sample workspace |
-| VITE_PUBLIC_APP_URL | Optional deployed frontend address for copied invitations; leave blank to use the current browser address |
 
 VITE_* settings are public and included in the frontend build. Restart Vite or rebuild after changing them. Enable Email/Password and Google in Firebase Authentication, and authorize localhost and any deployed frontend domain.
 
@@ -51,8 +50,8 @@ VITE_* settings are public and included in the frontend build. Restart Vite or r
 | MYSQL_CA_PEM | Optional inline PEM with literal \n separators; takes priority over MYSQL_CA_FILE |
 | FIREBASE_PROJECT_ID, FIREBASE_WEB_API_KEY | Firebase project ID and the web app's API key |
 | FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY | Firebase Admin service-account credentials |
-| GMAIL_USER, GMAIL_APP_PASSWORD | Gmail sender address and its 16-character Google App Password; used only by the backend for password reset emails |
-| PASSWORD_RESET_APP_URL | Frontend origin for reset links, e.g. https://codence-rho.vercel.app/; must use HTTPS except for explicit localhost development |
+| GMAIL_USER, GMAIL_APP_PASSWORD | Gmail sender address and its 16-character Google App Password for password resets and invitations |
+| PASSWORD_RESET_APP_URL | Frontend origin for emailed links, e.g. https://codence-rho.vercel.app/; use HTTPS except for localhost development |
 | GOOGLE_APPLICATION_CREDENTIALS | Alternative to inline Admin credentials: an absolute path to the service-account JSON outside the repository |
 | GEMINI_API_KEY, GEMINI_MODEL | Shared default assistant credentials and model |
 | AI_KEY_ENCRYPTION_SECRET | Stable secret encrypting saved personal AI keys; retain the existing value |
@@ -73,7 +72,7 @@ The active local configuration uses TiDB. The completed transfer preserved proje
 ## Workspace behavior
 
 - Owners manage projects, invitations, members, and Editor permissions. Viewers read published content; Editors receive specific task, file, publishing, deletion, and AI permissions.
-- Invitations use Generate invitation link → Copy link. Share the link through Messenger or another messaging app. The recipient must have a registered Codence account and sign in with the invited email. Links expire after seven days and can be accepted once. No email service is required.
+- Project owners can search for teammates by username or email as they type. A full email can also find an account in Firebase before its Codence profile is created. Send invitation emails an Accept invitation button using the same Gmail sender as password reset. The form confirms sending after Gmail accepts the message or shows an error so the owner can retry. The link in the email expires after seven days, can be used once, and requires sign-in with the invited email.
 - Public invitation links require a deployed frontend and an accessible API using the same database. A localhost address works only on the same computer.
 - Files support text uploads, folders, version history, drafts, comparisons, and restores. Uploads allow up to 250 files or 10 MB per batch, with a 1 MB per-file limit. Generated folders and private credential files are skipped.
 - Conflicting updates stay in drafts for review. Publishing checks the current version within a database transaction.
@@ -98,7 +97,7 @@ The server tests use an in-memory store and stubbed authentication/providers. Fo
 
 ## Production
 
-### Gmail password reset setup
+### Gmail setup for password resets and invitations
 
 1. Choose a Gmail account to send Codence emails. This is one application sender, independent of project owners. Recipients can use any registered email provider.
 2. Enable [Google 2-Step Verification](https://myaccount.google.com/security), then create an [App Password](https://myaccount.google.com/apppasswords) named Codence. Some managed or protected Google accounts do not offer App Passwords. Use the generated 16-character App Password, not your normal Google password.
@@ -113,7 +112,7 @@ PASSWORD_RESET_APP_URL=https://codence-rho.vercel.app/
 4. Keep the existing Firebase Admin credentials configured for the same Firebase project as the frontend. Authorize codence-rho.vercel.app in Firebase Authentication → Settings → Authorized domains. Leave the blocked template Action URL unchanged.
 5. Push all code changes, including server/package.json and server/package-lock.json, and redeploy. Changing Vercel variables requires a new deployment. Request a **new** reset email from the deployed app. The button should open https://codence-rho.vercel.app/?mode=resetPassword&oobCode=... and show the Codence password form. Test with your own registered account.
 
-For local testing, add the same three variables to the ignored server/.env and restart the API. Use PASSWORD_RESET_APP_URL=http://localhost:5173/ to open the local form, or retain the deployed URL to open the production form. Missing settings produce an error rather than falling back to Firebase's white page. Gmail may impose sending limits or reject sign-ins from a hosting provider; check the sender account if SMTP delivery fails. The backend uses verified TLS to smtp.gmail.com:465. Never paste the App Password into chat or commit it.
+For local testing, add the same three variables to the ignored server/.env and restart the API. Set PASSWORD_RESET_APP_URL to the deployed HTTPS Codence address so recipients can accept invitations from other devices. For password reset testing on the same computer, PASSWORD_RESET_APP_URL can also point to http://localhost:5173/. The backend uses verified TLS to smtp.gmail.com:465. Keep the App Password in the server environment variables.
 
 This flow uses Firebase's [Admin-generated action links](https://firebase.google.com/docs/auth/admin/email-action-links), a custom Codence handler, and [Nodemailer Gmail SMTP](https://nodemailer.com/usage/using-gmail/).
 
@@ -136,7 +135,7 @@ The server scopes a jose 5.10.0 override to jwks-rsa, Firebase Admin's signing-k
 | Build Command | npm run build |
 | Output Directory | client/dist |
 
-4. Under Environment Variables, select Production. Copy the four VITE_FIREBASE_* values from client/.env and set VITE_DEMO_MODE=false. Leave VITE_PUBLIC_APP_URL unset to use the deployed browser address automatically.
+4. Under Environment Variables, select Production. Copy the four VITE_FIREBASE_* values from client/.env and set VITE_DEMO_MODE=false.
 5. Copy the MYSQL_* connection settings, Firebase Admin settings, FIREBASE_WEB_API_KEY, GEMINI_API_KEY, GEMINI_MODEL, and AI_KEY_ENCRYPTION_SECRET from server/.env into the same Vercel project. Retain the existing encryption secret. For TiDB, set MYSQL_TLS=true and MYSQL_CA_FILE=certs/isrgrootx1.pem; leave MYSQL_CA_PEM empty unless intentionally supplying a different CA. Use FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY for Admin authentication rather than a local GOOGLE_APPLICATION_CREDENTIALS path. The private key can use literal \\n separators. Local HOST, PORT, and API_PROXY_TARGET are not needed by this Vercel entry.
 6. Deploy, then add the assigned *.vercel.app hostname in Firebase Authentication → Settings → Authorized domains. Keep VITE_FIREBASE_AUTH_DOMAIN set to the Firebase app configuration value.
 7. Open /api/health on the deployed address, then sign in and open an existing project. Check a file, task discussion, and invitation. Changing environment variables requires a new deployment.

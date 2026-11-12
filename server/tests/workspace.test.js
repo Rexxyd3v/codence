@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { mockInvitationMail } from './helpers/invitationMail.js'
 import { createApp } from '../src/app.js'
 import { fail } from '../src/services/validation.js'
 import { effectivePermissions, permissions } from '../src/services/permissions.js'
 
 test('workspace API enforces roles, preserves conflicts, and reviews AI drafts', async t => {
+  const mail = mockInvitationMail(t)
   const projects = new Map()
   const users = new Map()
   let nextProjectId = 1
@@ -92,11 +94,12 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
     ['viewer', 'Viewer'],
     ['editor', 'Editor'],
   ]) {
-    const { token, project: invited } = await request('owner', path + '/invites', 'POST', {
+    const { project: invited } = await request('owner', path + '/invites', 'POST', {
       email: person + '@example.com',
       role,
       permissions,
     })
+    const token = mail.token()
     assert(!Object.hasOwn(invited.invites[0], 'hash'))
     await request('stranger', path + '/join', 'POST', { token }, 404)
     await request(person, path + '/join', 'POST', { token })
@@ -160,11 +163,11 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
   await request('viewer', path + '/revision', 'GET', undefined, 404)
 
   assert.deepEqual(effectivePermissions({ role: 'Editor', permissions: null }), permissions)
-  const invite = await request('owner', path + '/invites', 'POST', {
+  await request('owner', path + '/invites', 'POST', {
     email: 'limited@example.com',
     role: 'Editor',
   })
-  const limited = await request('limited', path + '/join', 'POST', { token: invite.token })
+  const limited = await request('limited', path + '/join', 'POST', { token: mail.token() })
   assert.deepEqual(limited.access, ['tasks.updateAssigned', 'files.draft'])
   const assigned = await request('owner', path + '/tasks', 'POST', {
     title: 'Update assigned task',
@@ -329,12 +332,12 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
     undefined,
     400
   )
-  const inviteViewer = await request('owner', folderPath + '/invites', 'POST', {
+  await request('owner', folderPath + '/invites', 'POST', {
     email: 'viewer@example.com',
     role: 'Viewer',
   })
   const viewed = await request('viewer', folderPath + '/join', 'POST', {
-    token: inviteViewer.token,
+    token: mail.token(),
   })
   await request('viewer', removeFolder(viewed.revision), 'DELETE', undefined, 403)
   const deleted = await request('owner', removeFolder(viewed.revision), 'DELETE')

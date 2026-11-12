@@ -28,18 +28,33 @@
 .profile-links a:hover, .profile-links button:hover { background: var(--soft); }
 .settings-page { @apply max-w-4xl; }
 .profile-photo-panel { margin-bottom: 20px; }
-.invitation-result { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
-.invitation-result h2 { font-size: 16px; }
 .invitation-fields { border: 0; padding: 0; margin: 0; min-width: 0; --recipient-found: #38ff87; --recipient-error: #ff536d; }
 :root[data-theme="light"] .invitation-fields { --recipient-found: #15803d; --recipient-error: #b91c1c; }
 .invitation-fields input.invite-recipient-input[data-recipient-status="found"] { border-color: var(--recipient-found); outline-color: var(--recipient-found); }
 .invitation-fields input.invite-recipient-input[data-recipient-status="error"] { border-color: var(--recipient-error); outline-color: var(--recipient-error); }
-.invitation-result input { width: 100%; min-width: 0; }
+.invite-recipient { @apply grid gap-2; min-width: 0; }
+.invite-search { position: relative; }
+.invite-search input { width: 100%; }
+.invite-suggestions {
+  @apply absolute left-0 right-0 z-10 mt-1 grid gap-1 rounded-lg border p-1;
+  background: var(--surface);
+  border-color: var(--line);
+  max-height: 17rem;
+  overflow-y: auto;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .2);
+}
+.invite-account { @apply flex min-w-0 items-center gap-3 rounded-md px-3 py-2; }
+.invite-suggestions .invite-account { width: 100%; text-align: left; cursor: pointer; }
+.invite-suggestions .invite-account:hover,
+.invite-suggestions .invite-account[aria-selected="true"] { background: var(--soft); }
+.invite-account .avatar { flex-shrink: 0; }
+.invite-account-name { @apply grid min-w-0; overflow-wrap: anywhere; }
+.invite-account-name strong { color: var(--ink); }
+.invite-account-selected { border: 1px solid var(--line); }
 .invitation-sender { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; margin-bottom: 2px; border-bottom: 1px solid var(--line); }
 .invitation-sender .avatar { width: 44px; height: 44px; flex-shrink: 0; }
 .invitation-sender strong { display: block; overflow-wrap: anywhere; }
 .invitation-sender p { margin-top: 4px; font-size: 13px; }
-.invitation-result > div > p { margin-top: 6px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .profile-photo-details { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; }
 .profile-photo-preview .avatar { width: 80px; height: 80px; font-size: 24px; }
 .profile-photo-details > .stack-form { flex: 1; min-width: min(240px, 100%); }

@@ -1,24 +1,6 @@
-import nodemailer from 'nodemailer'
+import { gmailConfiguration, sendGmail } from './gmail.js'
 import { fail } from './validation.js'
 import { passwordResetEmail } from './passwordResetEmail.js'
-
-function configuration() {
-  const user = process.env.GMAIL_USER?.trim()
-  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '')
-  let app
-  try {
-    app = new URL(process.env.PASSWORD_RESET_APP_URL)
-  } catch {
-    fail(503, 'Password reset is not configured. Please contact the project owner.')
-  }
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(app.hostname)
-  if (
-    !user || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(user) || !pass || pass.length !== 16 ||
-    (app.protocol !== 'https:' && !(app.protocol === 'http:' && local)) ||
-    app.username || app.password || app.pathname !== '/' || app.search || app.hash
-  ) fail(503, 'Password reset is not configured. Please contact the project owner.')
-  return { user, pass, origin: app.origin }
-}
 
 function codenceResetLink(generated, origin) {
   try {
@@ -54,7 +36,7 @@ export async function sendPasswordReset(store, firebaseAuth, email) {
       fail(409, 'This account uses Google. Continue with Google to sign in.', { code: 'GOOGLE_SIGN_IN_REQUIRED' })
     fail(409, 'This account does not use a password. Sign in using its connected provider.', { code: 'PASSWORD_SIGN_IN_REQUIRED' })
   }
-  const config = configuration()
+  const config = gmailConfiguration('Password reset is not configured. Please contact the project owner.')
 
   let generated
   try {
@@ -65,23 +47,6 @@ export async function sendPasswordReset(store, firebaseAuth, email) {
     fail(502, 'Could not create the reset link. Please try again.')
   }
   const link = codenceResetLink(generated, config.origin)
-  // Email the code to its owner; never return it through the public reset endpoint.
-  const transport = nodemailer.createTransport({
-    host: 'smtp.gmail.com', port: 465, secure: true,
-    auth: { user: config.user, pass: config.pass },
-    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
-    disableFileAccess: true, disableUrlAccess: true,
-  })
-  let delivery
-  try {
-    delivery = await transport.sendMail({
-      from: { name: 'Codence', address: config.user },
-      to: email,
-      ...passwordResetEmail(link),
-    })
-  } catch {
-    fail(502, 'Could not send the reset email. Please try again or contact the project owner.')
-  }
-  if (!delivery.accepted?.some(address => address.toLowerCase() === email.toLowerCase()) || delivery.rejected?.length)
-    fail(502, 'Could not send the reset email. Please try again or contact the project owner.')
+  await sendGmail(config, email, passwordResetEmail(link),
+    'Could not send the reset email. Please try again or contact the project owner.')
 }

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
-import { isLocalInvitationLink } from '../data/invitationLink.js'
+import { inviteSearch } from '../../../shared/inviteSearch.mjs'
 
 const roles = [
   { name: 'Owner', icon: 'lock-card', description: 'Manage members, roles, files, and tasks.' },
@@ -281,90 +281,150 @@ export function Members({ project, go, user, manage }) {
   )
 }
 
-export function InvitationLinkResult({ invitation }) {
-  const input = useRef(null)
-  const [copied, setCopied] = useState(false)
-  const [copyError, setCopyError] = useState('')
+function InviteAccount({ account }) {
+  return (
+    <>
+      <Avatar name={account.name || account.username} photoURL={account.photoURL} />
+      <span className="invite-account-name">
+        <strong>{account.username ? `@${account.username}` : account.name}</strong>
+        {account.username && <small>{account.name}</small>}
+      </span>
+    </>
+  )
+}
 
-  async function copyLink() {
-    setCopyError('')
-    try {
-      await navigator.clipboard.writeText(invitation.link)
-      setCopied(true)
-    } catch {
-      setCopied(false)
-      input.current?.focus()
-      input.current?.select()
-      setCopyError('Select the link and copy it manually, then share it in Messenger.')
+function InviteRecipient({ selected, onSelect, searchRecipients }) {
+  const id = useId()
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const [search, setSearch] = useState(null)
+  const normalized = query.trim().toLowerCase()
+  const lookup = inviteSearch(normalized)
+  const searchable = Boolean(searchRecipients && !selected && lookup)
+  const result = searchable && search?.query === normalized ? search : null
+  const accounts = result?.accounts || []
+  const expanded = open && accounts.length > 0
+  const emptyMessage = lookup?.type === 'email' ? 'No account found for this email.' :
+    'No matching account. Try their full email address.'
+  const message = result?.error || (searchable && !result ? 'Searching Codence accounts…' :
+    result && !accounts.length ? emptyMessage : '')
+  const invalid = Boolean(result && !accounts.length)
+
+  useEffect(() => {
+    if (!searchable) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const { accounts } = await searchRecipients(normalized, controller.signal)
+        if (!controller.signal.aborted) setSearch({ query: normalized, accounts })
+      } catch (error) {
+        if (!controller.signal.aborted) setSearch({ query: normalized, accounts: [], error: error.message })
+      }
+    }, 300)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [normalized, searchable, searchRecipients])
+
+  useEffect(() => {
+    if (expanded && active >= 0) document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, expanded, id])
+
+  function select(account) {
+    setQuery(account.username ? `@${account.username}` : account.name || query.trim())
+    setOpen(false)
+    setActive(-1)
+    onSelect(account)
+  }
+
+  function navigate(event) {
+    if (event.key === 'Escape' && expanded) {
+      event.preventDefault()
+      setOpen(false)
+      setActive(-1)
+    }
+    if (!accounts.length) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setOpen(true)
+      setActive(index => {
+        if (event.key === 'ArrowDown') return (index + 1) % accounts.length
+        return index <= 0 ? accounts.length - 1 : index - 1
+      })
+    }
+    if (event.key === 'Enter' && expanded) {
+      event.preventDefault()
+      select(accounts[active] || accounts[0])
     }
   }
 
   return (
-    <div className="stack-form invitation-result">
-      <div role="status"><h2>Invitation link ready</h2><p className="muted">Share this link with {invitation.email} through Messenger or any messaging app.</p></div>
-      <label>
-        Invitation link
-        <input ref={input} type="text" value={invitation.link} readOnly onFocus={event => event.currentTarget.select()} />
-      </label>
-      <Button kind="primary" icon={copied ? 'check' : 'link'} onClick={copyLink}>{copied ? 'Copied' : 'Copy link'}</Button>
-      {copied && <small role="status">Link copied. Paste it into your message.</small>}
-      {copyError && <small role="alert">{copyError}</small>}
-      <small>Expires in seven days. Your teammate must sign in with {invitation.email} to accept.</small>
-      {isLocalInvitationLink(invitation.link) && <p className="notice">This is a local link. It works on this computer while Codence is running. Use your deployed Codence address for teammates on other devices.</p>}
+    <div className="invite-recipient">
+      <label htmlFor={id}>Teammate</label>
+      <div className="invite-search" onBlur={event => {
+        if (event.currentTarget.contains(event.relatedTarget)) return
+        setOpen(false)
+        setActive(-1)
+      }}>
+        <input id={id} type="text" role="combobox" autoComplete="off" maxLength={254}
+          placeholder="Search by username or email" value={query} disabled={!searchRecipients}
+          className="invite-recipient-input" data-recipient-status={selected || accounts.length ? 'found' : invalid ? 'error' : undefined}
+          aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? id + '-accounts' : undefined}
+          aria-activedescendant={expanded && active >= 0 ? `${id}-option-${active}` : undefined}
+          aria-invalid={invalid || undefined} aria-describedby={id + '-status'}
+          onFocus={() => setOpen(true)} onKeyDown={navigate}
+          onChange={event => {
+            setQuery(event.target.value)
+            setSearch(null)
+            setOpen(true)
+            setActive(-1)
+            onSelect(null)
+          }} />
+        {expanded && (
+          <ul className="invite-suggestions" id={id + '-accounts'} role="listbox" aria-label="Matching Codence accounts">
+            {accounts.map((account, index) => (
+              <li key={account.id} role="presentation">
+                <button type="button" id={`${id}-option-${index}`} role="option" tabIndex={-1}
+                  aria-selected={index === active} className="invite-account"
+                  onPointerDown={event => {
+                    if (event.button === 0) event.preventDefault()
+                  }}
+                  onClick={() => select(account)}>
+                  <InviteAccount account={account} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div id={id + '-status'} role="status" className={invalid ? 'form-error' : 'muted'}>
+        {selected ? <div className="invite-account invite-account-selected"><span className="sr-only">Selected teammate </span><InviteAccount account={selected} /></div> :
+          <small>{message || (!searchRecipients ? 'Invitations are available in live mode.' : 'Type a username or email. Use the full email for an account new to Codence.')}</small>}
+      </div>
     </div>
   )
 }
 
-export function Invite({ project, go, invite, checkRecipient }) {
-  const [email, setEmail] = useState('')
-  const normalizedEmail = email.trim().toLowerCase()
-  const [recipient, setRecipient] = useState({ status: 'idle', email: '', message: '' })
+export function Invite({ project, go, invite, searchRecipients }) {
+  const [recipient, setRecipient] = useState(null)
   const [role, setRole] = useState('Editor')
   const [access, setAccess] = useState(defaultAccess)
   const [error, setError] = useState('')
-  const [invitation, setInvitation] = useState(null)
+  const [sentTo, setSentTo] = useState('')
   const [busy, setBusy] = useState(false)
-  const accountFound = recipient.status === 'found' && recipient.email === normalizedEmail
-
-  useEffect(() => {
-    if (!checkRecipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setRecipient({ status: 'idle', email: normalizedEmail, message: '' })
-      return
-    }
-    const controller = new AbortController()
-    setRecipient({ status: 'checking', email: normalizedEmail, message: 'Checking Codence account…' })
-    const timer = setTimeout(async () => {
-      try {
-        await checkRecipient(normalizedEmail, controller.signal)
-        if (!controller.signal.aborted) setRecipient({ status: 'found', email: normalizedEmail, message: 'Codence account found.' })
-      } catch (error) {
-        if (!controller.signal.aborted) setRecipient({ status: 'error', email: normalizedEmail, message: error.message })
-      }
-    }, 500)
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [normalizedEmail, checkRecipient])
 
   async function submit(event) {
     event.preventDefault()
-    const email = new FormData(event.currentTarget).get('email').trim().toLowerCase()
-    if (checkRecipient && !accountFound) {
-      setError('Use an email registered with Codence before generating a link.')
-      return
-    }
-    if (project.members.some(member => member.email.toLowerCase() === email)) {
-      setError('This email is already in the project.')
-      return
-    }
+    if (!recipient || busy) return
     setBusy(true)
-    setInvitation(null)
+    setSentTo('')
     setError('')
     try {
       const result = await invite({
-        email,
+        recipientId: recipient.id,
         role,
         permissions: role === 'Editor' ? access : undefined,
       })
-      if (result?.link) setInvitation({ email, role, link: result.link })
+      if (result.sent) setSentTo(result.email)
     } catch (error) {
       setError(error.message || 'The invitation could not be created. Please try again.')
     } finally { setBusy(false) }
@@ -375,24 +435,19 @@ export function Invite({ project, go, invite, checkRecipient }) {
       <Heading
         label="Project access"
         title="Invite a teammate"
-        description={`Create a link to join ${project.name}, then share it with your teammate.`}
+        description={`Send an email invitation to join ${project.name}.`}
       >
         <Button icon="back" onClick={() => go('members')}>
           Back to members
         </Button>
       </Heading>
       <form className="panel padded form-panel stack-form" onSubmit={submit}>
-        <fieldset className="stack-form invitation-fields" disabled={busy} onChange={() => setInvitation(null)}>
-        <label>
-          Teammate's email
-          <input name="email" type="email" placeholder="teammate@example.com" required maxLength={254}
-            className="invite-recipient-input" data-recipient-status={recipient.email === normalizedEmail ? recipient.status : undefined}
-            value={email} onChange={event => { setEmail(event.target.value); setError('') }}
-            aria-describedby="invite-recipient-status" aria-invalid={recipient.email === normalizedEmail && recipient.status === 'error' || undefined} />
-          <small>Use the email from their registered Codence account.</small>
-          <small id="invite-recipient-status" role={recipient.status === 'error' ? 'alert' : 'status'}
-            className={recipient.status === 'error' ? 'form-error' : undefined}>{recipient.email === normalizedEmail ? recipient.message : ''}</small>
-        </label>
+        <fieldset className="stack-form invitation-fields" disabled={busy} onChange={() => { setSentTo(''); setError('') }}>
+        <InviteRecipient selected={recipient} searchRecipients={searchRecipients} onSelect={account => {
+          setRecipient(account)
+          setError('')
+          setSentTo('')
+        }} />
         <label>
           Access level
           <select value={role} onChange={event => setRole(event.target.value)}>
@@ -408,13 +463,12 @@ export function Invite({ project, go, invite, checkRecipient }) {
           </p>
         )}
         <div className="actions form-actions">
-          <Button onClick={() => go('members')}>Back</Button>
-          <Button kind="primary" icon="link" type="submit" busy={busy} disabled={Boolean(checkRecipient && !accountFound)}>
-            {busy ? 'Generating…' : 'Generate invitation link'}
+          <Button kind="primary" icon="invite" type="submit" busy={busy} disabled={!recipient}>
+            {busy ? 'Sending…' : 'Send invitation'}
           </Button>
         </div>
         </fieldset>
-        {invitation && <InvitationLinkResult key={invitation.link} invitation={invitation} />}
+        {sentTo && <p className="notice" role="status">Invitation sent to {sentTo}.</p>}
       </form>
     </>
   )

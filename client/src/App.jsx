@@ -18,7 +18,6 @@ import Settings from './pages/Settings.jsx'
 import WorkspaceLoading from './components/WorkspaceLoading.jsx'
 import { addTaskFileLinks } from './data/taskFiles.js'
 import { Button, OperationBusy, Spinner } from './components/ui.jsx'
-import { createInvitationLink, invitationBaseUrl } from './data/invitationLink.js'
 import EmailAction from './pages/EmailAction.jsx'
 import { readEmailAction } from './data/emailAction.js'
 import ConfirmDialog from './components/ConfirmDialog.jsx'
@@ -592,8 +591,8 @@ function WorkspaceApp() {
     return true
   }
 
-  const checkInviteRecipient = useCallback((email, signal) => request('/projects/' + project.id + '/invites/recipient', {
-    account: session.account, method: 'POST', body: { email }, signal,
+  const searchInviteRecipients = useCallback((query, signal) => request('/projects/' + project.id + '/invites/recipients', {
+    account: session.account, method: 'POST', body: { query }, signal,
   }), [project.id, session.account])
 
   const loadInvitation = useCallback((invitation, signal) => request('/projects/' + invitation.id + '/invites/preview', {
@@ -601,15 +600,7 @@ function WorkspaceApp() {
   }), [session.account])
 
   async function invite(member) {
-    if (!demoMode) {
-      return perform(async () => {
-        const baseUrl = invitationBaseUrl(import.meta.env.VITE_PUBLIC_APP_URL, window.location.href)
-        const result = await changeProject('/invites', 'POST', member)
-        return { link: createInvitationLink(baseUrl, project.id, result.token) }
-      }, 'Generating invitation link…')
-    }
-    setNotice('Invitation links are available in live mode. The demo cannot invite real teammates.')
-    return null
+    return changeProject('/invites', 'POST', member)
   }
 
   function reviewUpload(draft) {
@@ -1301,7 +1292,7 @@ function WorkspaceApp() {
       )
       break
     case 'invite':
-      screen = <Invite project={project} go={go} invite={invite} checkRecipient={!demoMode ? checkInviteRecipient : undefined} />
+      screen = <Invite project={project} go={go} invite={invite} searchRecipients={!demoMode ? searchInviteRecipients : undefined} />
       break
     case 'ask-ai':
       screen = (
