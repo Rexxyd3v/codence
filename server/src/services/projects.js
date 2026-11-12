@@ -14,13 +14,15 @@ export function memberRole(project, identity, required = 'Viewer') {
   return member.role
 }
 
+export function canViewDraft(draft, member, identity) {
+  return (can(member, 'files.draft') && draft.authorId === identity.id) ||
+    (can(member, 'files.publish') && Boolean(draft.submissionId))
+}
+
 export function publicProject(project, identity) {
   const member = projectMember(project, identity)
   const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, _notificationAudit, ...data } = project
-  const drafts = data.drafts.filter(
-    draft => (can(member, 'files.draft') && draft.authorId === identity.id) ||
-      (can(member, 'files.publish') && draft.submissionId)
-  )
+  const drafts = data.drafts.filter(draft => canViewDraft(draft, member, identity))
   return {
     ...data,
     notifications: notificationScope({ ...project, drafts }, identity),

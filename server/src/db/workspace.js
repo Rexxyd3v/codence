@@ -249,8 +249,7 @@ export async function loadProject(connection, row, summary = false) {
   return project
 }
 
-// Each entry maps the project's in-memory view to one relational table.
-// Key columns come first so updates and deletes can match the original rows.
+// List key columns first so writes can match existing rows.
 const tables = [
   {
     name: 'project_members',

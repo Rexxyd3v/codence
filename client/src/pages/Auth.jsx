@@ -3,11 +3,9 @@ import { Brand, Button, Icon, Spinner } from '../components/ui.jsx'
 import AuthBackdrop from '../components/AuthBackdrop.jsx'
 import AnimatedLogo from '../components/AnimatedLogo.jsx'
 import AuthFeedback from '../components/AuthFeedback.jsx'
-import { student } from '../data/demo.js'
 import {
   auth,
   authMessage,
-  demoMode,
   login,
   loginWithGoogle,
   register,
@@ -16,7 +14,7 @@ import {
 
 export const authPages = ['sign-in', 'google', 'email', 'create-account', 'reset-password']
 
-export default function Auth({ page, signIn }) {
+export default function Auth({ page }) {
   const creating = page === 'create-account'
   const resetting = page === 'reset-password'
   const signingIn = !creating && !resetting
@@ -53,18 +51,8 @@ export default function Auth({ page, signIn }) {
         const email = fields.email.trim()
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
           throw Object.assign(new Error('Enter a valid email address.'), { status: 400 })
-        if (!demoMode) await resetPassword(email)
-        setNotice(
-          demoMode
-            ? 'Password reset is simulated in demo mode.'
-            : `Check ${email} for your reset link. If it’s not in your inbox, check Spam.`
-        )
-      } else if (demoMode) {
-        signIn({
-          ...student,
-          name: fields.name?.trim() || student.name,
-          email: fields.email || student.email,
-        })
+        await resetPassword(email)
+        setNotice(`Check ${email} for your reset link. If it’s not in your inbox, check Spam.`)
       } else if (creating) {
         await register({ ...fields, email: fields.email.trim() })
       } else {
@@ -102,8 +90,7 @@ export default function Auth({ page, signIn }) {
                   : 'Open your team’s code, changes, and tasks.'}
             </p>
           </div>
-          {demoMode && <p className="auth-mode">Local demo</p>}
-          {!demoMode && !auth && (
+          {!auth && (
             <p className="auth-feedback" role="status">
               Firebase setup is required to sign in.
             </p>
@@ -196,12 +183,7 @@ export default function Auth({ page, signIn }) {
                 className="google-button"
                 aria-busy={busy === 'google'}
                 disabled={Boolean(busy)}
-                onClick={() =>
-                  run('google', async () => {
-                    if (demoMode) signIn(student)
-                    else await loginWithGoogle()
-                  })
-                }
+                onClick={() => run('google', loginWithGoogle)}
               >
                 {busy === 'google' ? <Spinner /> : <Icon name="google" />}
                 {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
@@ -215,7 +197,7 @@ export default function Auth({ page, signIn }) {
             </p>
           )}
           {notice && (
-            <AuthFeedback title={demoMode ? 'Demo preview' : 'Reset link sent'}>{notice}</AuthFeedback>
+            <AuthFeedback title="Reset link sent">{notice}</AuthFeedback>
           )}
           <p className="auth-switch">
             {signingIn ? (

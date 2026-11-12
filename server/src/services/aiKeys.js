@@ -10,7 +10,6 @@ function encryptionKey() {
 export function encryptAiKey(apiKey, userId, provider) {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv)
-  // The encrypted value belongs to this account and provider only.
   cipher.setAAD(Buffer.from(JSON.stringify([userId, provider])))
   const encrypted = Buffer.concat([cipher.update(apiKey, 'utf8'), cipher.final()])
   return [

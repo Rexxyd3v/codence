@@ -56,7 +56,6 @@ export const pageNames = {
   'edit-file': 'Edit file',
   review: 'Review changes',
   history: 'Version history',
-  'ai-edit': 'AI edit preview',
   published: 'Update published',
   provider: 'Connect AI provider',
 }
@@ -76,7 +75,6 @@ function activePage(page) {
     ].includes(page)
   )
     return 'files'
-  if (page === 'ai-edit') return 'ask-ai'
   if (['new-task', 'task-details'].includes(page)) return 'tasks'
   if (page === 'invite') return 'members'
   if (['provider', 'ai-settings'].includes(page)) return 'settings'
@@ -89,7 +87,6 @@ export default function Workspace({
   user,
   signOut,
   children,
-  demo,
   resumeDraft,
   go,
   openFile,
@@ -139,8 +136,8 @@ export default function Workspace({
         </nav>
         <a
           className="sidebar-profile"
-          href={demo ? '#settings' : '#account'}
-          title={demo ? 'Open settings' : 'Open profile'}
+          href="#account"
+          title="Open profile"
         >
           <Avatar name={user.name} photoURL={user.photoURL} />
           <span>
@@ -172,7 +169,7 @@ export default function Workspace({
               refresh={refreshNotifications}
               syncStatus={syncStatus}
             />
-            <AccountMenu user={user} signOut={signOut} demo={demo} />
+            <AccountMenu user={user} signOut={signOut} />
           </div>
         </header>
         <main className="content" id="main-content">

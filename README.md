@@ -34,7 +34,6 @@ Local settings live in client/.env and server/.env. Both files are ignored by Gi
 |---|---|
 | API_PROXY_TARGET | Local API address; defaults to http://127.0.0.1:3001 |
 | VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_APP_ID | Firebase web app settings |
-| VITE_DEMO_MODE | false for live accounts; true for the optional browser-only sample workspace |
 
 VITE_* settings are public and included in the frontend build. Restart Vite or rebuild after changing them. Enable Email/Password and Google in Firebase Authentication, and authorize localhost and any deployed frontend domain.
 
@@ -81,7 +80,7 @@ The active local configuration uses TiDB. The completed transfer preserved proje
 - Personal Claude/OpenAI keys are encrypted on the server. Connecting a key validates model access; generating responses also requires available provider credits.
 - Non-Google accounts can upload a profile photo in Profile. Google accounts use their Google profile photo.
 - Password reset validates the email against registered Codence and Firebase accounts and requires an existing password sign-in provider. Google-only accounts see “This account uses Google. Continue with Google to sign in.” without generating a code or sending an email. Accounts linked to both Google and password can still reset their Codence password. For eligible accounts, Firebase Admin generates a one-time code and Gmail SMTP sends a Codence email. Its button opens the dark Codence reset page directly at PASSWORD_RESET_APP_URL. This does not require changing Firebase's email template Action URL. The page verifies the code before asking for a new password and requires matching passwords. The code and password are never returned by the public reset-request endpoint.
-- The green sent confirmation appears only after Gmail accepts the recipient; invalid/unregistered emails, missing sender configuration, and delivery failures show red feedback. Actual inbox delivery still depends on Gmail and the recipient's spam filtering. Demo mode simulates the request. The endpoint is rate limited. Existing emails keep their old destination, so request a new email after deploying this flow. Firebase's separate verification/restoration emails retain their configured action URL; the Codence page can also handle those actions if configured later.
+- The green sent confirmation appears only after Gmail accepts the recipient; invalid/unregistered emails, missing sender configuration, and delivery failures show red feedback. Actual inbox delivery still depends on Gmail and the recipient's spam filtering. The endpoint is rate limited. Existing emails keep their old destination, so request a new email after deploying this flow. Firebase's separate verification/restoration emails retain their configured action URL; the Codence page can also handle those actions if configured later.
 - Notifications belong to the current account, project, and membership. Accepting an invitation starts without historical alerts; updates notify members present when they occurred. Removing and re-inviting someone starts a new notification boundary. Project history stays available through the normal project views. The existing project_audit table stores notification recipients and membership boundaries, so no schema migration is needed. Older invitations use known activity timestamps; undated historical task/draft alerts are withheld until another change occurs.
 
 ## Checks
@@ -135,7 +134,7 @@ The server scopes a jose 5.10.0 override to jwks-rsa, Firebase Admin's signing-k
 | Build Command | npm run build |
 | Output Directory | client/dist |
 
-4. Under Environment Variables, select Production. Copy the four VITE_FIREBASE_* values from client/.env and set VITE_DEMO_MODE=false.
+4. Under Environment Variables, select Production. Copy the four VITE_FIREBASE_* values from client/.env.
 5. Copy the MYSQL_* connection settings, Firebase Admin settings, FIREBASE_WEB_API_KEY, GEMINI_API_KEY, GEMINI_MODEL, and AI_KEY_ENCRYPTION_SECRET from server/.env into the same Vercel project. Retain the existing encryption secret. For TiDB, set MYSQL_TLS=true and MYSQL_CA_FILE=certs/isrgrootx1.pem; leave MYSQL_CA_PEM empty unless intentionally supplying a different CA. Use FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY for Admin authentication rather than a local GOOGLE_APPLICATION_CREDENTIALS path. The private key can use literal \\n separators. Local HOST, PORT, and API_PROXY_TARGET are not needed by this Vercel entry.
 6. Deploy, then add the assigned *.vercel.app hostname in Firebase Authentication → Settings → Authorized domains. Keep VITE_FIREBASE_AUTH_DOMAIN set to the Firebase app configuration value.
 7. Open /api/health on the deployed address, then sign in and open an existing project. Check a file, task discussion, and invitation. Changing environment variables requires a new deployment.

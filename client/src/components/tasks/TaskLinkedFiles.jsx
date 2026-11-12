@@ -9,7 +9,6 @@ export default function TaskLinkedFiles({
   project,
   openFile,
   reviewUpload,
-  demo,
   canLink,
   linkFiles,
   attachments,
@@ -75,9 +74,8 @@ export default function TaskLinkedFiles({
     setError('')
     setPicked(null)
     stageUpload(null, '')
-    const limit = demo ? 200_000 : uploadLimits.fileBytes
-    if (selected.size > limit) {
-      setError(`Choose a text file up to ${demo ? '200 KB' : '1 MB'}.`)
+    if (selected.size > uploadLimits.fileBytes) {
+      setError('Choose a text file up to 1 MB.')
       return
     }
     setReading(true)

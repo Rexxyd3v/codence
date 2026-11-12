@@ -1,7 +1,6 @@
 import { Avatar, Button, Heading, Icon } from '../components/ui.jsx'
 
 function activityDate(value) {
-  // Demo records already have display labels; live records use ISO timestamps.
   if (!/^\d{4}-\d{2}-\d{2}T/.test(value || '')) return { label: value || 'Date unavailable' }
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return { label: 'Date unavailable' }

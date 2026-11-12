@@ -1,6 +1,6 @@
 import { Avatar, Button } from './ui.jsx'
 
-export default function AccountMenu({ user, signOut, demo }) {
+export default function AccountMenu({ user, signOut }) {
   return (
     <details
       className="profile-menu"
@@ -16,7 +16,7 @@ export default function AccountMenu({ user, signOut, demo }) {
       </summary>
       <div className="profile-links">
         <strong>{user.name}</strong>
-        {!demo && <a href="#account">Profile</a>}
+        <a href="#account">Profile</a>
         <a href="#settings">Settings</a>
         <Button kind="compact" onClick={signOut}>
           Sign out

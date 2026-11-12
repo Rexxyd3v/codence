@@ -7,7 +7,6 @@ const layers = [
   { name: 'middle', size: 12, lineHeight: 24, speed: 36, opacity: 0.48 },
 ]
 
-// Fixed values keep the pattern steady when the sign-in form updates.
 const streams = Array.from({ length: 48 }, (_, column) => {
   const layer = layers[column % layers.length]
   const length = 18 + ((column * 7) % 21)

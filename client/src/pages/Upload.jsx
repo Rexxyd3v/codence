@@ -2,11 +2,11 @@ import { useRef, useState } from 'react'
 import { compareCode } from '../data/codeDiff.js'
 import { Avatar, Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
 import { CodeBlock, CodeEditor } from '../components/Code.jsx'
-import { demoMode } from '../services/firebase.js'
 import { uploadLimits } from '../data/uploadLimits.js'
 import { readTextFile } from '../data/readTextFile.js'
 import { skipFolderFile } from '../data/uploadSelection.js'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
+import AIReview from '../components/AIReview.jsx'
 
 export function TaskSelect({ tasks, value, onChange }) {
   return (
@@ -111,11 +111,9 @@ export function Upload({
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const [skipped, setSkipped] = useState(0)
-  const fileBytes = demoMode ? 200_000 : uploadLimits.fileBytes
-  const batchBytes = demoMode ? 500_000 : uploadLimits.batchBytes
-  const maxFiles = demoMode ? 50 : uploadLimits.batchFiles
-  const fileLimit = demoMode ? '200 KB' : '1 MB'
-  const batchLimit = demoMode ? '500 KB' : '10 MB'
+  const { fileBytes, batchBytes, batchFiles: maxFiles } = uploadLimits
+  const fileLimit = '1 MB'
+  const batchLimit = '10 MB'
   const target = project.files.find(entry => entry.path === path)
   const folders = [
     ...new Set(project.files.map(entry => entry.path.split('/').slice(0, -1).join('/'))),
@@ -480,17 +478,19 @@ export function ReviewUpload({
   publish,
   saveDraft,
   updateDraft,
-  demo,
   discardDraft,
   submitDraft,
   publishSubmitted,
   readOnly,
   postComment,
+  reviewCode,
 }) {
   const latest = file?.versions[0]
   const conflict = (latest?.number ?? null) !== draft.base
   const starting = file?.versions.find(version => version.number === draft.base)
   const changes = compareCode(latest?.content || '', draft.content)
+  const showAIReview = project.canAskAI && (draftSaved || (!readOnly && project.canDraft)) &&
+    changes.some(change => change.added || change.removed)
   const [resolved, setResolved] = useState(draft.content)
   const [note, setNote] = useState(draft.note || '')
   const [message, setMessage] = useState('')
@@ -543,6 +543,18 @@ export function ReviewUpload({
           <CodeBlock content={starting.content} path={draft.path} label="Starting version" />
         </details>
       )}
+      {showAIReview && (
+        <AIReview
+          key={JSON.stringify([project.id, draft.id, draft.path, draft.content, latest?.number])}
+          target={{
+            path: draft.path,
+            beforeVersion: latest?.number ?? null,
+            draftId: draftSaved ? draft.id : undefined,
+            draftContent: draft.content,
+          }}
+          onReview={reviewCode}
+        />
+      )}
       <div className={latest ? 'diff-layout' : ''}>
         {latest && (
           <section className="panel diff-panel">
@@ -557,6 +569,7 @@ export function ReviewUpload({
               path={draft.path}
               changes={changes}
               side="before"
+              reviewLines={showAIReview}
               label="Team version"
             />
           </section>
@@ -572,6 +585,7 @@ export function ReviewUpload({
             path={draft.path}
             changes={changes}
             side="after"
+            reviewLines={showAIReview}
             label="Uploaded content"
           />
         </section>
@@ -601,7 +615,7 @@ export function ReviewUpload({
         comments={draft.comments}
         note={readOnly ? draft.note : undefined}
         authorId={draft.authorId}
-        canComment={Boolean(postComment) && ((!readOnly && project.canDraft) || (readOnly && project.canPublish && draft.submissionId))}
+        canComment={readOnly ? project.canPublish && draft.submissionId : project.canDraft}
         onPost={content => postComment({ draft: { ...draft, note, content: resolved } }, content)}
       />
       <div className="review-actions">
@@ -619,7 +633,7 @@ export function ReviewUpload({
         <div className="actions">
           {!readOnly && project.canDraft && (
             <>
-              {discardDraft && draftSaved && (
+              {draftSaved && (
                 <Button
                   onClick={() => {
                     if (window.confirm('Discard the saved draft for ' + draft.path + '?'))
@@ -633,26 +647,24 @@ export function ReviewUpload({
                 icon="file-button"
                 onClick={async () => {
                   if (await saveDraft({ ...draft, note, content: resolved }))
-                    setMessage(demo ? 'Draft saved on this browser.' : 'Draft saved.')
+                    setMessage('Draft saved.')
                 }}
               >
                 {draft.submissionId ? 'Save and withdraw submission' : 'Save draft'}
               </Button>
-              {submitDraft && (
-                <Button
-                  kind={project.canPublish ? 'secondary' : 'primary'}
-                  onClick={() =>
-                    submitDraft({
-                      ...draft,
-                      note,
-                      base: conflict ? (latest?.number ?? null) : draft.base,
-                      content: resolved,
-                    })
-                  }
-                >
-                  Submit for review
-                </Button>
-              )}
+              <Button
+                kind={project.canPublish ? 'secondary' : 'primary'}
+                onClick={() =>
+                  submitDraft({
+                    ...draft,
+                    note,
+                    base: conflict ? (latest?.number ?? null) : draft.base,
+                    content: resolved,
+                  })
+                }
+              >
+                Submit for review
+              </Button>
             </>
           )}
           {readOnly && project.canPublish && draft.submissionId && (

@@ -1,6 +1,7 @@
 import React, { useId } from 'react'
 import Editor from 'react-simple-code-editor'
 import { Prism, useTokenize } from 'prism-react-renderer'
+import { reviewLineId } from '../data/codeDiff.js'
 
 const languages = {
   c: 'c',
@@ -49,7 +50,7 @@ function CodeTokens({ line }) {
   })
 }
 
-export function HighlightedText({ content, path }) {
+function HighlightedText({ content, path }) {
   const lines = useCodeLines(content, path)
   return lines.map((line, index) => (
     <React.Fragment key={index}>
@@ -68,17 +69,24 @@ function getDiffTones(changes, side) {
   })
 }
 
-export function CodeBlock({ content, path, changes, side, start = 1, label }) {
+export function CodeBlock({ content, path, changes, side, firstLine = 1, label, reviewLines = false, selection }) {
   const lines = useCodeLines(content, path)
   const tones = getDiffTones(changes, side)
 
   return (
     <div className="code-block" role="region" aria-label={label} tabIndex={0}>
-      {lines.slice(start - 1).map((line, index) => {
-        const lineNumber = index + start
-        const tone = tones[lineNumber - 1]
+      {lines.map((line, index) => {
+        const lineNumber = index + firstLine
+        const tone = tones[index]
+        const selected = selection && lineNumber >= selection.startLine && lineNumber <= selection.endLine
         return (
-          <div className={`code-line ${tone || ''}`} key={lineNumber}>
+          <div
+            className={`code-line ${tone || ''}${selected ? ' selected-code-line' : ''}`}
+            data-line={lineNumber}
+            id={reviewLines ? reviewLineId(side, lineNumber) : undefined}
+            tabIndex={reviewLines ? -1 : undefined}
+            key={lineNumber}
+          >
             <span className="line-number">{lineNumber}</span>
             <span className="diff-mark">
               {tone === 'added' ? '+' : tone === 'removed' ? '−' : ''}

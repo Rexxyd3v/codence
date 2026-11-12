@@ -179,6 +179,15 @@
 .code-block { @apply overflow-x-auto py-3; font: 400 12px/1.9 var(--mono); }
 .code-line { @apply grid min-w-full w-max grid-cols-[32px_13px_auto] pr-4; }
 .code-line code { @apply whitespace-pre; font-family: inherit; }
+.code-selection-toolbar { @apply flex min-h-12 flex-wrap items-start justify-between gap-2 border-b px-[18px] py-2; border-color: var(--line); }
+.code-selection-toolbar p { @apply py-1; font-size: 13px; }
+.code-selection-toolbar summary { @apply cursor-pointer py-1; font-size: 13px; color: var(--muted); }
+.code-selection-range { @apply mt-2 flex flex-wrap items-end gap-2; }
+.code-selection-range label { @apply grid gap-1; font-size: 13px; }
+.code-selection-range input { @apply w-[90px]; }
+.code-selection-range small { @apply w-full; color: var(--error-ink); }
+.selectable-code > .code-block { @apply max-h-[65vh] overflow-auto; }
+.code-line.selected-code-line { background: var(--soft); box-shadow: inset 2px 0 var(--muted); }
 .line-number { @apply pr-2 text-right; color: var(--muted); user-select: none; }
 .diff-mark { user-select: none; }
 .history-row { @apply flex min-h-[73px] items-center gap-2.5 border-t py-3; border-color: var(--line); }
@@ -191,6 +200,17 @@
 .diff-panel header { @apply border-b px-3.5 py-2.5; background: var(--page); border-color: var(--line); }
 .diff-panel header small { @apply mt-0.5; }
 .review-actions { @apply mt-6 flex flex-wrap items-end justify-between gap-4; }
+.ai-review { @apply mt-4 grid gap-2; }
+.ai-review + .diff-layout { @apply mt-4; }
+.ai-review + .diff-panel { @apply mt-4; }
+.ai-review-results, .ai-review-section { @apply grid gap-3; overflow-wrap: anywhere; }
+.ai-review-section { @apply border-t pt-3; border-color: var(--line); }
+.ai-findings { @apply grid gap-2; }
+.ai-findings li { @apply grid justify-items-start gap-1.5 rounded-lg border p-3; border-color: var(--line); background: var(--page); }
+.ai-findings .button { @apply max-w-full text-left; white-space: normal; }
+.ai-review-tests { @apply list-disc space-y-1 pl-5; }
+.ai-review-error { color: var(--error-ink); }
+.code-line[id^="review-code-"]:focus { outline: 2px solid var(--muted); outline-offset: -2px; }
 .confirmation { @apply mt-3 flex flex-wrap items-center justify-between gap-3; }
 .linked-files { @apply mt-2; }
 .table-wrap { @apply mt-3 overflow-x-auto; }
@@ -227,6 +247,7 @@
 .chat-panel > .panel-heading { @apply border-b px-[17px] py-[14px]; border-color: var(--line); }
 .assistant-toolbar { @apply grid min-w-0 gap-2.5 border-b px-[17px] py-3; border-color: var(--line); background: var(--page); }
 .assistant-toolbar > p { font-size: 13px; }
+.assistant-history { max-width: 36rem; }
 .assistant-scope { @apply flex flex-wrap items-center gap-1 rounded-lg border p-1; border-color: var(--line); }
 .assistant-scope button { @apply min-h-8 rounded-md px-3 font-semibold; color: var(--muted); font-size: 13px; }
 .assistant-scope button:hover { color: var(--ink); }
@@ -251,8 +272,6 @@
 .conversation.has-messages { @apply max-h-[455px] justify-start; }
 .chat-starters h2 { @apply mb-2; font-size: 24px; }
 .chat-starters > p { @apply mb-3; }
-.starter { @apply mb-3 grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg border px-3 py-2.5 text-left; border-color: var(--line); background: var(--page); }
-.starter:hover { background: var(--soft); }
 .chat-footer { @apply grid gap-1.5 border-t px-5 py-3; border-color: var(--line); }
 .chat-footer small { font-size: 11px; }
 .composer { @apply flex items-center gap-2 rounded-xl border p-2; border-color: var(--line); background: var(--page); }
@@ -293,12 +312,6 @@
 .context-preview { @apply min-w-0 max-w-full overflow-hidden; }
 .context-selection .code-block { @apply w-full max-w-full max-h-64 overflow-auto rounded-lg border; background: var(--surface); border-color: var(--line); overscroll-behavior-inline: contain; }
 .context-selection small { @apply mt-1.5; }
-.ai-edit-layout { @apply grid min-h-[490px] grid-cols-[minmax(0,31fr)_minmax(0,69fr)] gap-[18px]; }
-.ai-edit-layout .chat-message { @apply max-w-full; }
-.ai-edit-layout .composer { @apply mt-3; }
-.edit-preview { @apply rounded-lg bg-[var(--page)] pt-2; }
-.edit-preview .actions { @apply px-3; }
-.edit-preview .code-line { @apply grid-cols-[32px_16px_auto]; }
 .provider-row { @apply flex items-center gap-3 rounded-lg border p-3 text-left; border-color: var(--line); }
 .provider-row[aria-pressed="true"], .provider-row:hover { background: var(--soft); }
 .provider-logo { @apply size-6 shrink-0 object-contain; }
@@ -322,7 +335,7 @@
   .heading-description { @apply mt-3.5; }
   .page-heading { @apply mb-4 gap-y-3; }
   .page-heading h1 { @apply mt-3; }
-  .overview-columns, .files-layout, .diff-layout, .form-with-aside, .ai-edit-layout, .project-grid { @apply grid-cols-1 gap-3.5; }
+  .overview-columns, .files-layout, .diff-layout, .form-with-aside, .project-grid { @apply grid-cols-1 gap-3.5; }
   .roles-grid { @apply grid-cols-1 gap-3; }
   .signal-panel { @apply min-h-[116px] px-3.5 py-3; }
   .signal-panel h2 { font-size: 20px; }
@@ -338,7 +351,6 @@
   .file-header .button { @apply min-h-9; }
   .chat-panel { @apply min-h-[360px]; }
   .conversation { @apply px-3; }
-  .ai-edit-layout { @apply min-h-0; }
   .table-wrap .actions { @apply flex-nowrap; }
 }
 
@@ -369,4 +381,5 @@
   .members-table td { @apply px-0; }
   .members-table td:last-child { @apply text-right; }
   .published-review.has-code-changes .code-line:not(.added, .removed) { display: none; }
+  .ai-review:has(.ai-review-results) + .published-review.has-code-changes .code-line { display: grid; }
 }

@@ -1,4 +1,3 @@
-// The original pixel terminal, with optional prompt, cursor, and screen animations.
 export default function AnimatedLogo({ loading = false, animated = true }) {
   return (
     <svg

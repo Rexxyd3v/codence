@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Avatar, Button, Heading, Icon } from '../components/ui.jsx'
-import { statuses } from '../data/demo.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import TaskLinkedFiles from '../components/tasks/TaskLinkedFiles.jsx'
 import { linkedTaskFiles } from '../data/taskFiles.js'
@@ -12,6 +11,7 @@ const statusStyles = {
   'For review': 'review',
   Done: 'done',
 }
+const statuses = Object.keys(statusStyles)
 
 function TaskStatus({ status }) {
   return (
@@ -285,7 +285,6 @@ export function TaskForm({
   saveTask,
   removeTask,
   openFile,
-  demo,
   reviewUpload,
   linkFiles,
   postComment,
@@ -313,7 +312,7 @@ export function TaskForm({
       title,
       description: fields.get('description').trim(),
       status: fields.get('status'),
-      ...(demo ? { assignee } : { assigneeId: assignee }),
+      assigneeId: assignee,
       ...(!task ? { linkedPaths: attachments.paths, upload: attachments.upload } : {}),
     })
   }
@@ -370,11 +369,11 @@ export function TaskForm({
               <select
                 name="assignee"
                 disabled={!canManage}
-                defaultValue={demo ? (task?.assignee ?? user.name) : (task?.assigneeId ?? user.id)}
+                defaultValue={task?.assigneeId ?? user.id}
               >
                 <option value="">Unassigned</option>
                 {project.members.map(member => (
-                  <option key={member.id || member.email} value={demo ? member.name : member.id}>
+                  <option key={member.id} value={member.id}>
                     {member.name}
                   </option>
                 ))}
@@ -428,13 +427,13 @@ export function TaskForm({
           members={project.members}
           title="Task discussion" comments={task.comments}
           unavailable={project.taskCommentsReady === false}
-          authorId={demo ? project.members.find(member => member.name === task.assignee)?.email : task.assigneeId}
+          authorId={task.assigneeId}
           authorLabel="Assignee" otherLabel="Member" commentLabel="Add a task comment"
           placeholder="Share what you changed, ask a question, or leave feedback…"
           emptyText="Explain your changes or ask for feedback here. You can comment even without a linked file."
           savedText="Comments are saved with this task."
           accessText="The assigned member and members with task management or review access can comment."
-          canComment={canManage || project.canPublish || (project.canUpdateAssigned && (demo ? task.assignee === user.name : task.assigneeId === user.id))}
+          canComment={canUpdateStatus || project.canPublish}
           onPost={content => postComment(task.id, content)}
         />}
         <TaskLinkedFiles
@@ -442,7 +441,6 @@ export function TaskForm({
           project={project}
           openFile={openFile}
           reviewUpload={reviewUpload}
-          demo={demo}
           canLink={canManage || (project.canUpdateAssigned && task?.assigneeId === user.id)}
           linkFiles={linkFiles}
           attachments={!task ? attachments : undefined}

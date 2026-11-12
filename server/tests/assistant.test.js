@@ -47,6 +47,32 @@ test('Gemini requests use structured output and preserve the complete answer', a
   assert.ok(options.timeout > 89_000 && options.timeout <= 90_000)
 })
 
+test('Gemini diff review requests a review response and sends both selected versions', async t => {
+  const review = { path: 'scores.py', before: ['score = 1'], after: ['score = 5'] }
+  const expected = { summary: 'The score increased.', findings: [], tests: ['Check the initial score.'] }
+  t.mock.method(axios, 'post', async (_url, body) => {
+    assert.deepEqual(body.generationConfig.responseJsonSchema.required, ['summary', 'findings', 'tests'])
+    assert.deepEqual(JSON.parse(body.contents[0].parts[0].text), review)
+    return { status: 200, data: geminiReply(expected) }
+  })
+  assert.deepEqual(await askProvider('gemini', { review }), expected)
+})
+
+test('selected-line requests give the provider the original range and a replacement-only contract', async t => {
+  t.mock.method(axios, 'post', async (_url, body) => {
+    assert.deepEqual(JSON.parse(body.contents[0].parts[0].text), {
+      prompt: 'Refactor this.', file: { path: 'scores.py', content: 'score = 1', startLine: 7, endLine: 7 },
+    })
+    assert.match(body.systemInstruction.parts[0].text, /replacement for the selected lines only/)
+    return { status: 200, data: geminiReply({ answer: 'Use a constant.', content: 'STARTING_SCORE = 1' }) }
+  })
+  const result = await askProvider('gemini', {
+    prompt: 'Refactor this.', path: 'scores.py', content: 'score = 1',
+    selection: { startLine: 7, endLine: 7, canDraft: true },
+  })
+  assert.equal(result.content, 'STARTING_SCORE = 1')
+})
+
 test('a temporary provider outage is retried once within the same timeout budget', async t => {
   let attempts = 0
   const post = t.mock.method(axios, 'post', async () => {

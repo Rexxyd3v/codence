@@ -15,7 +15,6 @@ import {
 } from 'firebase/auth'
 import { request } from './api.js'
 
-export const demoMode = import.meta.env.VITE_DEMO_MODE === 'true'
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -23,7 +22,7 @@ const config = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 }
 export const auth =
-  !demoMode && Object.values(config).every(Boolean) ? getAuth(initializeApp(config)) : null
+  Object.values(config).every(Boolean) ? getAuth(initializeApp(config)) : null
 
 function getFirebase() {
   if (!auth)

@@ -301,7 +301,7 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
   const [search, setSearch] = useState(null)
   const normalized = query.trim().toLowerCase()
   const lookup = inviteSearch(normalized)
-  const searchable = Boolean(searchRecipients && !selected && lookup)
+  const searchable = Boolean(!selected && lookup)
   const result = searchable && search?.query === normalized ? search : null
   const accounts = result?.accounts || []
   const expanded = open && accounts.length > 0
@@ -366,7 +366,7 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
         setActive(-1)
       }}>
         <input id={id} type="text" role="combobox" autoComplete="off" maxLength={254}
-          placeholder="Search by username or email" value={query} disabled={!searchRecipients}
+          placeholder="Search by username or email" value={query}
           className="invite-recipient-input" data-recipient-status={selected || accounts.length ? 'found' : invalid ? 'error' : undefined}
           aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? id + '-accounts' : undefined}
           aria-activedescendant={expanded && active >= 0 ? `${id}-option-${active}` : undefined}
@@ -398,7 +398,7 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
       </div>
       <div id={id + '-status'} role="status" className={invalid ? 'form-error' : 'muted'}>
         {selected ? <div className="invite-account invite-account-selected"><span className="sr-only">Selected teammate </span><InviteAccount account={selected} /></div> :
-          <small>{message || (!searchRecipients ? 'Invitations are available in live mode.' : 'Type a username or email. Use the full email for an account new to Codence.')}</small>}
+          <small>{message || 'Type a username or email. Use the full email for an account new to Codence.'}</small>}
       </div>
     </div>
   )

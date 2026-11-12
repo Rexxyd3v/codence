@@ -2,7 +2,9 @@ import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { askProvider, providerOptions, validateProviderKey } from '../services/assistant.js'
 import {
+  canViewDraft,
   checkProjectSize,
+  codeContent,
   draftFields,
   filePath,
   publicProject,
@@ -11,6 +13,52 @@ import {
 import { can, requirePermission } from '../services/permissions.js'
 import { fail, field } from '../services/validation.js'
 import { buildProjectContext, isPrivateSource } from '../services/projectContext.js'
+import { selectedLines } from '../../../shared/selectedLines.mjs'
+
+function reviewSources(project, identity, body) {
+  const member = requirePermission(project, identity, 'ai.ask')
+  const path = filePath(body?.path)
+  const versions = project.files.find(file => file.path === path)?.versions || []
+  const before = versions.find(version => version.number === body.beforeVersion)
+  if (Object.hasOwn(body, 'draftContent')) {
+    const after = codeContent(body.draftContent)
+    if (body.draftId) {
+      const draft = project.drafts.find(entry => entry.id === body.draftId && entry.path === path)
+      if (!draft || !canViewDraft(draft, member, identity)) fail(404, 'Draft not found.')
+      if (draft.content !== after) fail(409, 'The draft changed. Refresh and review it again.')
+    } else {
+      requirePermission(project, identity, 'files.draft')
+    }
+    if ((versions[0]?.number ?? null) !== body.beforeVersion)
+      fail(409, 'The published file changed. Refresh and review it again.')
+    return { path, before: before?.content ?? '', after }
+  }
+  const after = versions.find(version => version.number === body.afterVersion)
+  if (!before || !after || before.number >= after.number)
+    fail(404, 'The selected versions could not be compared.')
+  return { path, before: before.content, after: after.content }
+}
+
+function reviewText(value, max) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : ''
+}
+
+function reviewResult(result, sources) {
+  const summary = reviewText(result?.summary, 2000)
+  if (!summary || !Array.isArray(result.findings) || !Array.isArray(result.tests))
+    fail(502, 'The AI response did not include a usable review. Try again.')
+  const findings = result.findings.flatMap(finding => {
+    if (!finding || !['before', 'after'].includes(finding.side)) return []
+    const { side, line } = finding
+    const title = reviewText(finding.title, 160)
+    const detail = reviewText(finding.detail, 1000)
+    if (!title || !detail || !Number.isSafeInteger(line) || line < 1 ||
+        line > sources[side].length || !sources[side][line - 1].trim()) return []
+    return [{ side, line, title, detail }]
+  }).slice(0, 5)
+  const tests = result.tests.map(test => reviewText(test, 500)).filter(Boolean).slice(0, 5)
+  return { summary, findings, tests }
+}
 
 export function assistantRoutes(
   store,
@@ -95,13 +143,39 @@ export function assistantRoutes(
     }
   )
 
+  router.post('/ai/projects/:id/review', authenticate, limit, async (request, response) => {
+    const { identity, body } = request
+    const project = await store.get(request.params.id)
+    const sources = reviewSources(project, identity, body)
+    if (isPrivateSource(sources.path, sources.before) || isPrivateSource(sources.path, sources.after))
+      fail(400, 'Choose a source file without private credentials.')
+    if (Buffer.byteLength(sources.before) + Buffer.byteLength(sources.after) > 60_000)
+      fail(400, 'Choose versions with a combined size under 60 KB for AI review.')
+    const review = {
+      path: sources.path,
+      before: sources.before ? sources.before.split(/\r\n|\r|\n/) : [],
+      after: sources.after ? sources.after.split(/\r\n|\r|\n/) : [],
+    }
+    if (review.before.join('\n') === review.after.join('\n'))
+      fail(400, 'There are no code changes to review.')
+    const user = await store.syncUser(identity)
+    const result = await ask(user.provider, { review }, await personalCredentials(user))
+    const fresh = reviewSources(await store.get(project.id), identity, body)
+    if (fresh.before !== sources.before || fresh.after !== sources.after)
+      fail(409, 'The comparison changed. Refresh and review it again.')
+    response.json(reviewResult(result, review))
+  })
+
   router.post('/ai/projects/:id/ask', authenticate, limit, async (request, response) => {
     const identity = request.identity
     const project = await store.get(request.params.id)
     const member = requirePermission(project, identity, 'ai.ask')
     const prompt = field(request.body?.prompt, 'Prompt', 1000)
     const scope = request.body?.scope ?? 'file'
+    const selection = request.body?.selection
     if (!['project', 'file'].includes(scope)) fail(400, 'Choose Whole project or Single file.')
+    if (selection != null && (scope !== 'file' || typeof selection !== 'object' || Array.isArray(selection)))
+      fail(400, 'Choose a valid range in one published file.')
     async function respondWithNewFile(result, coverage) {
       const saved = await store.change(project.id, fresh => {
         requirePermission(fresh, identity, 'ai.ask')
@@ -145,36 +219,52 @@ export function assistantRoutes(
     if (!current) fail(404, 'File not found.')
     if (isPrivateSource(path, current.content))
       fail(400, 'Choose a source file without private credentials.')
-    if (Buffer.byteLength(current.content) > 60_000)
-      fail(400, 'Choose a file smaller than 60 KB for AI review.')
+    if (selection && !Number.isSafeInteger(selection.version))
+      fail(400, 'Choose a valid published version.')
+    if (selection && selection.version !== current.number)
+      fail(409, 'The file has a newer version. Select the lines again in Files.')
+    const excerpt = selection ? selectedLines(current.content, selection) : null
+    if (selection && !excerpt?.content.trim())
+      fail(400, 'Choose a valid range that contains code.')
+    const content = excerpt?.content ?? current.content
+    if (Buffer.byteLength(content) > 60_000)
+      fail(400, selection ? 'Select less than 60 KB of code.' : 'Choose a file smaller than 60 KB for AI review.')
+    const canDraft = can(member, 'files.draft')
     const user = await store.syncUser(identity)
     const result = await ask(
       user.provider,
-      { prompt, path, content: current.content, allowCreate: can(member, 'files.draft') },
+      {
+        prompt, path, content, allowCreate: !selection && canDraft,
+        ...(selection && { selection: { startLine: selection.startLine, endLine: selection.endLine, canDraft } }),
+      },
       await personalCredentials(user)
     )
-    if (result.newFile) return respondWithNewFile(result)
-    if (
-      result.content == null ||
-      result.content === current.content ||
-      !can(member, 'files.draft')
-    ) {
+    if (result.newFile) {
+      if (selection) fail(502, 'The AI proposed a new file. Ask for an edit to the selected lines.')
+      return respondWithNewFile(result)
+    }
+    const proposedContent = result.content != null && excerpt
+      ? excerpt.before + result.content.replace(/\r\n|\r|\n/g, excerpt.newline) + excerpt.after
+      : result.content
+    if (proposedContent == null || proposedContent === current.content || !canDraft) {
       requirePermission(await store.get(project.id), identity, 'ai.ask')
       return response.json({ answer: result.answer })
     }
     const saved = await store.change(project.id, fresh => {
       requirePermission(fresh, identity, 'ai.ask')
       requirePermission(fresh, identity, 'files.draft')
-      if (!fresh.files.some(file => file.path === path))
-        fail(404, 'The file was removed during the request.')
+      const latest = fresh.files.find(file => file.path === path)?.versions[0]
+      if (!latest) fail(404, 'The file was removed during the request.')
+      if (selection && (latest.number !== current.number || latest.content !== current.content))
+        fail(409, 'The file changed during the request. Select the lines again in Files.')
       const draft = draftFields(
         fresh,
         {
           path,
           base: current.number,
-          content: result.content,
+          content: proposedContent,
           taskId: fresh.tasks.some(task => task.id === current.taskId) ? current.taskId : '',
-          note: 'AI-assisted edit',
+          note: selection ? `AI-assisted edit of lines ${selection.startLine}–${selection.endLine}` : 'AI-assisted edit',
         },
         identity
       )

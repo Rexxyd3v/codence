@@ -1,23 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
-import { CodeBlock, HighlightedText } from '../components/Code.jsx'
-import { TaskSelect } from './Upload.jsx'
+import { CodeBlock } from '../components/Code.jsx'
 import ProviderLogo from '../components/ProviderLogo.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
-
-const examples = [
-  {
-    prompt: 'What changed in version 4?',
-    description: 'Get an explanation of the latest update.',
-    icon: 'history-chat',
-  },
-  {
-    prompt: 'Make the email error message clearer',
-    description: 'Draft an edit for you to review.',
-    icon: 'code-chat',
-  },
-]
 
 const projectPrompts = [
   'What does this project do?',
@@ -38,12 +24,13 @@ function AssistantProcessing() {
   )
 }
 
-function FileContext({ files, file, selectFile, busy }) {
+function FileContext({ files, file, selectFile, busy, selection, selectedCode, clearSelection }) {
   const [previewOpen, setPreviewOpen] = useState(false)
   const version = file?.versions[0]
+  const source = selection ? selectedCode : version?.content
   const preview =
-    previewOpen && version
-      ? version.content.slice(0, 12_000).split('\n').slice(0, 120).join('\n')
+    previewOpen && source
+      ? source.slice(0, 12_000).split(/\r\n|\r|\n/).slice(0, 120).join('\n')
       : ''
 
   return (
@@ -78,18 +65,21 @@ function FileContext({ files, file, selectFile, busy }) {
               <strong>{file.name}</strong>
               <p className="file-path">{file.path}</p>
             </div>
-            <Badge>v{version.number}</Badge>
+            <Badge>v{selection?.version ?? version.number}</Badge>
+            {selection && <Badge>{selection.startLine === selection.endLine
+              ? `Line ${selection.startLine}` : `Lines ${selection.startLine}–${selection.endLine}`}</Badge>}
           </div>
           <div className="actions">
-            <Button
+            {source && <Button
               kind="compact"
               icon="file-button"
               aria-expanded={previewOpen}
               aria-controls="assistant-file-preview"
               onClick={() => setPreviewOpen(open => !open)}
             >
-              {previewOpen ? 'Hide preview' : 'Preview code'}
-            </Button>
+              {previewOpen ? 'Hide preview' : selection ? 'Preview selected lines' : 'Preview code'}
+            </Button>}
+            {selection && <Button kind="compact" disabled={busy} onClick={clearSelection}>Use whole file</Button>}
             <a
               className="context-open-link"
               href={'#files?' + new URLSearchParams({ file: file.path })}
@@ -98,12 +88,12 @@ function FileContext({ files, file, selectFile, busy }) {
             </a>
           </div>
           <div id="assistant-file-preview" className="context-preview" hidden={!previewOpen}>
-            {previewOpen && (
+            {previewOpen && source && (
               <>
-                <CodeBlock content={preview} path={file.path} label={file.name + ' preview'} />
-                {preview.length < version.content.length && (
-                  <small className="muted">Showing the beginning of the file.</small>
-                )}
+                <CodeBlock content={preview} path={file.path} firstLine={selection?.startLine} label={file.name + ' preview'} />
+                {source.length > 12_000 || source.split(/\r\n|\r|\n/).length > 120 ? (
+                  <small className="muted">Showing the first part of the {selection ? 'selection' : 'file'}.</small>
+                ) : null}
               </>
             )}
           </div>
@@ -125,20 +115,28 @@ export function AskAI({
   messages,
   send,
   provider,
-  demo,
   busy,
   drafts = [],
+  chatKey,
+  history,
+  selectChat,
+  newChat,
+  selection,
+  selectedCode,
+  selectionError,
+  clearSelection,
 }) {
-  const context = wholeProject ? 'project' : 'file:' + (file?.path || '')
+  const context = chatKey
   const [input, setInput] = useState({ context: '', text: '' })
   const conversation = useRef(null)
+  const composer = useRef(null)
   useEffect(() => {
     const panel = conversation.current
     if (panel) panel.scrollTop = panel.scrollHeight
   }, [context, messages.length, busy])
 
   const prompt = input.context === context ? input.text : ''
-  const canSend = canAskAI && (files.length > 0 || canUpload)
+  const canSend = canAskAI && !selectionError && (files.length > 0 || canUpload)
   let emptyTitle = 'Ask about the whole project'
   let emptyCopy = 'Explore what the project does, how the code fits together, or where to start.'
   if (!files.length) {
@@ -149,6 +147,11 @@ export function AskAI({
   } else if (!canAskAI) {
     emptyTitle = 'AI access is restricted'
     emptyCopy = 'Ask the project Owner to grant AI access.'
+  } else if (selection) {
+    emptyTitle = 'Ask about the selected lines'
+    emptyCopy = canUpload
+      ? 'Explain the code, request a review, or draft a refactor.'
+      : 'Ask for an explanation or review of the code.'
   } else if (!wholeProject) {
     emptyTitle = file ? 'Ask about ' + file.name : 'What would you like to build?'
     emptyCopy = file
@@ -180,7 +183,14 @@ export function AskAI({
               </span>
               <h2>AI assistant</h2>
             </div>
-            <Badge>{provider}</Badge>
+            <div className="actions">
+              <Badge>{provider}</Badge>
+              {canAskAI && (
+                <Button kind="compact" icon="plus" disabled={busy || !messages.length} onClick={newChat}>
+                  New chat
+                </Button>
+              )}
+            </div>
           </header>
           <div className="assistant-toolbar">
             <div className="panel-heading">
@@ -212,8 +222,32 @@ export function AskAI({
               </p>
             ) : (
               files.length > 0 && (
-                <FileContext files={files} file={file} selectFile={selectFile} busy={busy} />
+                <FileContext key={context} files={files} file={file} selectFile={selectFile} busy={busy}
+                  selection={selection} selectedCode={selectedCode} clearSelection={clearSelection} />
               )
+            )}
+            {selectionError && <p className="ai-review-error" role="alert">{selectionError}</p>}
+            {canAskAI && (
+              <label className="context-picker assistant-history">
+                Chat history
+                <select
+                  value={history.some(entry => entry.key === chatKey) ? chatKey : ''}
+                  disabled={busy || !history.length}
+                  onChange={event => {
+                    const entry = history.find(chat => chat.key === event.target.value)
+                    if (entry) selectChat(entry)
+                  }}
+                >
+                  <option value="" disabled>{history.length ? 'Choose a previous chat' : 'No saved chats yet'}</option>
+                  {history.map(entry => (
+                    <option value={entry.key} key={entry.key}>
+                      {(entry.path || (entry.scope === 'project' ? 'Whole project' : 'Single file')) +
+                        (entry.selection ? `:${entry.selection.startLine}–${entry.selection.endLine}` : '') +
+                        ' · ' + (entry.title.length > 72 ? entry.title.slice(0, 72) + '…' : entry.title)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
           </div>
           <div
@@ -239,26 +273,20 @@ export function AskAI({
                     ))}
                   </div>
                 )}
-                {!wholeProject &&
-                  file &&
-                  canSend &&
-                  demo &&
-                  examples.map(example => (
-                    <button
-                      className="starter"
-                      key={example.prompt}
-                      onClick={() => send(example.prompt)}
-                    >
-                      <span className="icon-tile">
-                        <Icon name={example.icon} />
-                      </span>
-                      <span>
-                        <strong>{example.prompt}</strong>
-                        <small>{example.description}</small>
-                      </span>
-                      <Icon name="chevron-chat" />
-                    </button>
-                  ))}
+                {selection && canSend && (
+                  <div className="assistant-prompts">
+                    {[
+                      ['Explain', 'Explain what the selected lines do.'],
+                      ['Review', 'Review the selected lines for bugs and edge cases.'],
+                      ...(canUpload ? [['Refactor', 'Refactor the selected lines for readability while preserving behavior.']] : []),
+                    ].map(([label, text]) => (
+                      <Button key={label} kind="compact" disabled={busy} onClick={() => {
+                        setInput({ context, text })
+                        composer.current?.focus()
+                      }}>{label}</Button>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               messages.map((message, index) => (
@@ -271,9 +299,7 @@ export function AskAI({
                       ? 'Request failed'
                       : message.from === 'you'
                         ? 'You'
-                        : demo
-                          ? 'Demo assistant'
-                          : 'Assistant'}
+                        : 'Assistant'}
                   </p>
                   {message.error ? (
                     <>
@@ -306,24 +332,6 @@ export function AskAI({
                         : ''}
                     </small>
                   )}
-                  {message.action === 'review' && (
-                    <Button
-                      icon="history-button"
-                      kind="compact"
-                      onClick={() => go('review', { file: file.path })}
-                    >
-                      View version comparison
-                    </Button>
-                  )}
-                  {message.action === 'ai-edit' && (
-                    <Button
-                      icon="spark-button"
-                      kind="compact"
-                      onClick={() => go('ai-edit', { file: file.path })}
-                    >
-                      Review proposed edit
-                    </Button>
-                  )}
                   {message.draftId && drafts.some(draft => draft.id === message.draftId) && (
                     <Button
                       icon="spark-button"
@@ -341,11 +349,12 @@ export function AskAI({
           <footer className="chat-footer">
             <form className="composer" onSubmit={submit}>
               <input
+                ref={composer}
                 aria-label="Ask a question or describe an edit"
                 placeholder={
                   wholeProject || !file
                     ? 'Ask about the project or request a new file…'
-                    : 'Ask about this file or request an edit…'
+                    : selection ? 'Ask about the selected lines…' : 'Ask about this file or request an edit…'
                 }
                 value={prompt}
                 onChange={event => setInput({ context, text: event.target.value })}
@@ -363,8 +372,8 @@ export function AskAI({
               </Button>
             </form>
             <small>
-              {demo
-                ? 'Demo responses.'
+              {selection
+                ? `Sends the selected lines to ${provider}.`
                 : wholeProject
                   ? `Sends the project inventory and source excerpts or full files to ${provider} for analysis.`
                   : !file
@@ -372,134 +381,6 @@ export function AskAI({
                     : `Sends this file to ${provider}. Proposed edits are saved as drafts.`}
             </small>
           </footer>
-        </section>
-      </div>
-    </>
-  )
-}
-
-export function AIEdit({ file, suggestion, project, go, publish, provider, discard, send }) {
-  const [taskId, setTaskId] = useState(file.versions[0].taskId || '')
-  const [followUp, setFollowUp] = useState('')
-  const latest = file.versions[0]
-  const line = latest.content.split('\n').findIndex(text => text.includes(suggestion.before)) + 1
-
-  return (
-    <>
-      <Heading
-        label="AI assistant"
-        title="Review an AI edit"
-        description="Check the suggestion before saving it to the shared file."
-      >
-        <Button icon="back" onClick={() => go('files')}>
-          Back to files
-        </Button>
-      </Heading>
-      <div className="ai-edit-layout">
-        <section className="panel padded stack-form">
-          <div className="panel-heading">
-            <div className="actions">
-              <span className="icon-tile">
-                <ProviderLogo provider={provider} />
-              </span>
-              <h2>AI assistant</h2>
-            </div>
-            <Badge>{provider}</Badge>
-          </div>
-          <p className="eyebrow">Selected file</p>
-          <p className="file-path">{file.path}</p>
-          <div className="chat-message from-you">
-            <p className="eyebrow">You</p>
-            <p>{suggestion.prompt}</p>
-          </div>
-          <div className="chat-message">
-            <p className="eyebrow">Demo assistant</p>
-            <p>
-              I shortened the message so the student can immediately see that an email address is
-              required.
-            </p>
-          </div>
-          <form
-            className="composer"
-            onSubmit={event => {
-              event.preventDefault()
-              if (followUp.trim()) {
-                send(followUp.trim())
-                go('ask-ai', { file: file.path })
-              }
-            }}
-          >
-            <input
-              aria-label="Ask a follow-up"
-              placeholder="Ask a follow-up..."
-              value={followUp}
-              onChange={event => setFollowUp(event.target.value)}
-              maxLength={1000}
-            />
-            <Button kind="soft" icon="arrow-send" type="submit" disabled={!followUp.trim()}>
-              Send
-            </Button>
-          </form>
-        </section>
-        <section className="panel padded stack-form">
-          <div className="panel-heading">
-            <h2>Proposed changes</h2>
-            <Badge>Draft</Badge>
-          </div>
-          <p className="muted">
-            {file.name} · Based on v{latest.number}
-          </p>
-          <div className="edit-preview">
-            <div className="actions">
-              <Badge tone="added">+1 line</Badge>
-              <Badge tone="removed">−1 line</Badge>
-            </div>
-            <div
-              className="code-block"
-              role="region"
-              aria-label="Proposed code changes"
-              tabIndex={0}
-            >
-              <div className="code-line removed">
-                <span className="line-number">{line}</span>
-                <span>−</span>
-                <code>
-                  <HighlightedText path={file.path} content={`setError('${suggestion.before}');`} />
-                </code>
-              </div>
-              <div className="code-line added">
-                <span className="line-number">{line}</span>
-                <span>+</span>
-                <code>
-                  <HighlightedText path={file.path} content={`setError('${suggestion.after}');`} />
-                </code>
-              </div>
-            </div>
-          </div>
-          <TaskSelect tasks={project.tasks} value={taskId} onChange={setTaskId} />
-          <div className="actions form-actions">
-            <Button
-              onClick={() => {
-                if (window.confirm('Discard this AI edit?')) return discard()
-              }}
-            >
-              Discard
-            </Button>
-            <Button
-              kind="primary"
-              icon="check"
-              onClick={() =>
-                publish({
-                  path: file.path,
-                  base: latest.number,
-                  taskId,
-                  content: latest.content.replace(suggestion.before, suggestion.after),
-                })
-              }
-            >
-              Apply and publish
-            </Button>
-          </div>
         </section>
       </div>
     </>
@@ -526,7 +407,6 @@ export function AISettings({
   provider,
   chooseProvider,
   go,
-  demo,
   settings,
   loading,
   error,
@@ -543,8 +423,8 @@ export function AISettings({
           Back to settings
         </Button>
       </Heading>
-      <AiSettingsFeedback loading={loading || (!demo && !settings)} error={error} retry={retry} />
-      {(demo || settings) && !loading && (
+      <AiSettingsFeedback loading={loading || !settings} error={error} retry={retry} />
+      {settings && !loading && (
         <div className="form-with-aside">
           <section className="panel padded stack-form">
             <h2>AI provider</h2>
@@ -568,13 +448,11 @@ export function AISettings({
                   <span className="grow">
                     <strong>{name}</strong>
                     <small>
-                      {demo
-                        ? 'Preview this provider in demo mode.'
-                        : index === 0
-                          ? 'Uses Codence’s default Gemini key. No personal key needed.'
-                          : saved?.hasKey
-                            ? 'Your API key is connected to this account.'
-                            : 'Connect with your own API key.'}
+                      {index === 0
+                        ? 'Uses Codence’s default Gemini key. No personal key needed.'
+                        : saved?.hasKey
+                          ? 'Your API key is connected to this account.'
+                          : 'Connect with your own API key.'}
                     </small>
                   </span>
                   <div className="actions">
@@ -599,9 +477,7 @@ export function AISettings({
               <h2>How it works</h2>
             </div>
             <p className="muted">
-              {demo
-                ? 'The demo uses sample responses for the selected file.'
-                : 'Your selected provider handles project and code requests. Personal keys belong to your account and use your provider account’s credits.'}{' '}
+              Your selected provider handles project and code requests. Personal keys belong to your account and use your provider account’s credits.{' '}
               Suggested edits become a file version only after you review and publish them.
             </p>
           </section>
@@ -615,7 +491,6 @@ export function ProviderForm({
   provider,
   go,
   chooseProvider,
-  demo,
   settings,
   loading,
   error,
@@ -627,7 +502,7 @@ export function ProviderForm({
   const id = ['gemini', 'claude', 'openai'][providers.indexOf(provider)]
   const personal = id !== 'gemini'
   const saved = settings?.providers.find(option => option.id === id)
-  const ready = demo || Boolean(settings)
+  const ready = Boolean(settings)
   return (
     <>
       <Heading
@@ -653,7 +528,7 @@ export function ProviderForm({
             if (
               await chooseProvider(
                 provider,
-                personal && !demo
+                personal
                   ? { apiKey: apiKey.trim(), model: fields.get('model').trim() }
                   : {}
               )
@@ -689,8 +564,7 @@ export function ProviderForm({
                   onChange={event => setApiKey(event.target.value)}
                   autoComplete="new-password"
                   spellCheck={false}
-                  required={!demo && !saved?.hasKey}
-                  disabled={demo}
+                  required={!saved?.hasKey}
                   maxLength={2048}
                   placeholder={
                     saved?.hasKey
@@ -712,7 +586,6 @@ export function ProviderForm({
                     saved?.model || (id === 'claude' ? 'claude-sonnet-5-5' : 'gpt-4.1-mini')
                   }
                   required
-                  disabled={demo}
                   maxLength={120}
                   spellCheck={false}
                 />
@@ -722,22 +595,18 @@ export function ProviderForm({
             </>
           )}
           <p className="muted">
-            {demo
-              ? 'Demo mode uses local responses and does not accept or store API keys.'
-              : personal
-                ? 'Your key is checked before saving, encrypted on the server, and used only for your requests. Usage is billed to your provider account.'
-                : 'No personal key is needed. You can return to Gemini at any time.'}
+            {personal
+              ? 'Your key is checked before saving, encrypted on the server, and used only for your requests. Usage is billed to your provider account.'
+              : 'No personal key is needed. You can return to Gemini at any time.'}
           </p>
           <div className="actions form-actions">
             <Button onClick={() => go('ai-settings')}>Cancel</Button>
             <Button kind="primary" icon="check" type="submit">
-              {demo
-                ? 'Preview provider'
-                : personal
-                  ? saved?.hasKey
-                    ? 'Save and use provider'
-                    : 'Connect and use provider'
-                  : 'Use default Gemini'}
+              {personal
+                ? saved?.hasKey
+                  ? 'Save and use provider'
+                  : 'Connect and use provider'
+                : 'Use default Gemini'}
             </Button>
           </div>
           {personal && saved?.hasKey && (

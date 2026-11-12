@@ -1,5 +1,6 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
+import AIReview from '../components/AIReview.jsx'
 import { compareCode } from '../data/codeDiff.js'
 import { strToU8, zipSync } from 'fflate'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
@@ -120,7 +121,88 @@ function FileTree({ files, selected, openFile, onRemoveFolder }) {
   )
 }
 
-export function Files({ project, file, fileOpened, go, openFile, removeFile, removeFolder }) {
+function SelectableCode({ file, version, askAboutLines }) {
+  const code = useRef(null)
+  const [selection, setSelection] = useState(null)
+  const [rangeError, setRangeError] = useState('')
+  const lineCount = version.content.split(/\r\n|\r|\n/).length
+
+  useEffect(() => {
+    function readSelection() {
+      const highlighted = document.getSelection()
+      if (!highlighted?.rangeCount || highlighted.isCollapsed || !highlighted.toString().trim()) return
+      const range = highlighted.getRangeAt(0)
+      const block = code.current
+      if (!block?.contains(range.startContainer) || !block.contains(range.endContainer)) return
+      const row = node => (node.nodeType === 1 ? node : node.parentElement)?.closest('[data-line]')
+      const first = row(range.startContainer)
+      const last = row(range.endContainer)
+      if (!first || !last) return
+      const startLine = Number(first.dataset.line)
+      let endLine = Number(last.dataset.line)
+      if (endLine > startLine) {
+        const lastLine = range.cloneRange()
+        lastLine.setStart(last.querySelector('code'), 0)
+        if (!lastLine.toString()) endLine--
+      }
+      setSelection(current => current?.startLine === startLine && current.endLine === endLine
+        ? current : { startLine, endLine })
+    }
+    document.addEventListener('selectionchange', readSelection)
+    return () => document.removeEventListener('selectionchange', readSelection)
+  }, [])
+
+  function openChat(range) {
+    askAboutLines(file.path, { version: version.number, ...range })
+  }
+
+  function submitRange(event) {
+    event.preventDefault()
+    const fields = new FormData(event.currentTarget)
+    const startLine = Number(fields.get('startLine'))
+    const endLine = Number(fields.get('endLine'))
+    if (endLine < startLine) {
+      setRangeError('The last line must be at or after the first line.')
+      return
+    }
+    openChat({ startLine, endLine })
+  }
+
+  return (
+    <>
+      <div className="code-selection-toolbar">
+        <div className="actions">
+          {selection ? (
+            <>
+              <Button kind="compact" icon="spark-button" onClick={() => openChat(selection)}>
+                Ask AI about {selection.startLine === selection.endLine
+                  ? `line ${selection.startLine}` : `lines ${selection.startLine}–${selection.endLine}`}
+              </Button>
+              <Button kind="compact" onClick={() => {
+                document.getSelection()?.removeAllRanges()
+                setSelection(null)
+              }}>Clear selection</Button>
+            </>
+          ) : <p className="muted">Highlight code to ask AI about specific lines.</p>}
+        </div>
+        <details>
+          <summary>Enter line numbers</summary>
+          <form className="code-selection-range" onSubmit={submitRange} onChange={() => setRangeError('')}>
+            <label>First line <input name="startLine" type="number" min="1" max={lineCount} required /></label>
+            <label>Last line <input name="endLine" type="number" min="1" max={lineCount} required /></label>
+            <Button kind="compact" type="submit">Ask AI</Button>
+            {rangeError && <small role="alert">{rangeError}</small>}
+          </form>
+        </details>
+      </div>
+      <div className="selectable-code" ref={code}>
+        <CodeBlock content={version.content} path={file.path} label={file.name + ' code'} selection={selection} />
+      </div>
+    </>
+  )
+}
+
+export function Files({ project, file, fileOpened, go, openFile, removeFile, removeFolder, askAboutLines }) {
   const [removal, setRemoval] = useState(null)
   const [folderToDelete, setFolderToDelete] = useState('')
   const version = file?.versions[0]
@@ -310,11 +392,9 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
                 />
               )}
             </div>
-            <CodeBlock
-              content={version.content}
-              path={file.path}
-              label={file.name + ' code'}
-            />
+            {project.canAskAI ? (
+              <SelectableCode key={JSON.stringify([file.path, version.number])} file={file} version={version} askAboutLines={askAboutLines} />
+            ) : <CodeBlock content={version.content} path={file.path} label={file.name + ' code'} />}
             <div className="file-footer">
               <Avatar name={version.author} photoURL={version.photoURL} />
               <div className="grow">
@@ -442,12 +522,12 @@ export function History({ file, project, user, postComment, go, compare }) {
   )
 }
 
-export function Review({ file, project, user, postComment, before, go, task, openTask, restore, canRestore, canAskAI }) {
+export function Review({ file, project, user, postComment, before, go, task, openTask, restore, canRestore, reviewCode }) {
   const [confirm, setConfirm] = useState(false)
   const version = file.versions[0]
   const changes = compareCode(before.content, version.content)
   const hasCodeChanges = changes.some(change => change.added || change.removed)
-  const sample = file.path === 'src/pages/Login.jsx' && before.number === 3 && version.number === 4
+  const showAIReview = project.canAskAI && hasCodeChanges
 
   return (
     <>
@@ -470,15 +550,6 @@ export function Review({ file, project, user, postComment, before, go, task, ope
             </Badge>
             <Badge>Published</Badge>
           </div>
-          {canAskAI && (
-            <Button
-              icon="spark-button"
-              kind="compact"
-              onClick={() => go('ask-ai', { file: file.path })}
-            >
-              Explain with AI
-            </Button>
-          )}
         </div>
         <div className="actions muted">
           <Avatar name={version.author} photoURL={version.photoURL} />
@@ -490,6 +561,13 @@ export function Review({ file, project, user, postComment, before, go, task, ope
         <p className="muted" role="status">
           No code changes between these versions.
         </p>
+      )}
+      {showAIReview && (
+        <AIReview
+          key={JSON.stringify([project.id, file.path, before.number, version.number])}
+          target={{ path: file.path, beforeVersion: before.number, afterVersion: version.number }}
+          onReview={reviewCode}
+        />
       )}
       <div
         className={
@@ -508,7 +586,7 @@ export function Review({ file, project, user, postComment, before, go, task, ope
             path={file.path}
             changes={changes}
             side="before"
-            start={sample ? 5 : 1}
+            reviewLines={showAIReview}
             label="Previous code"
           />
         </section>
@@ -522,7 +600,7 @@ export function Review({ file, project, user, postComment, before, go, task, ope
             path={file.path}
             changes={changes}
             side="after"
-            start={sample ? 5 : 1}
+            reviewLines={showAIReview}
             label="Latest code"
           />
         </section>
