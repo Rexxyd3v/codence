@@ -233,8 +233,8 @@ export function publishVersion(
     author: identity.name,
     authorId: identity.id,
     photoURL:
-      identity.photoURL ||
       project.members.find(member => member.id === identity.id)?.photoURL ||
+      identity.photoURL ||
       null,
     date,
     taskId: draft.taskId,

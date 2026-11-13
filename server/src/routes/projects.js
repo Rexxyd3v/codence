@@ -50,12 +50,12 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
 
   async function acceptInvitation(request, hash) {
     const identity = request.identity
-    await store.syncUser(identity)
+    const profile = await store.syncUser(identity)
     const { project } = await store.change(request.params.id, project => {
       const invite = findInvitation(project, identity, hash)
       if (!project.members.some(member => member.id === identity.id)) {
         if (project.members.length >= 50) fail(409, 'This project has reached its member limit.')
-        project.members.push({ ...identity, role: invite.role, permissions: invite.permissions ?? null })
+        project.members.push({ ...identity, photoURL: profile.photoURL, role: invite.role, permissions: invite.permissions ?? null })
         recordAudit(project, identity, 'invites.accept', invite.id, {
           role: invite.role, permissions: invite.permissions,
           membershipId: randomUUID(), notificationPolicy: 1,
@@ -90,8 +90,8 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
   })
 
   router.post('/projects', async (request, response) => {
-    await store.syncUser(request.identity)
-    const project = createProject(request.body, request.identity)
+    const profile = await store.syncUser(request.identity)
+    const project = createProject(request.body, { ...request.identity, photoURL: profile.photoURL })
     await store.create(project)
     response.status(201).json(publicProject(project, request.identity))
   })

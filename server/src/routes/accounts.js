@@ -3,7 +3,7 @@ import axios from 'axios'
 import { createHash, randomUUID } from 'node:crypto'
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import { emailAddress, fail, field, usernameValue } from '../services/validation.js'
-import { firebaseAdmin } from '../config/firebase.js'
+import { firebaseAdmin, googlePhotoURL } from '../config/firebase.js'
 import { profilePhoto } from '../services/profilePhoto.js'
 import { sendPasswordReset } from '../services/passwordReset.js'
 
@@ -108,8 +108,7 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
 
   router.get('/me', authenticate, async (request, response) => {
     const profile = await store.syncUser(request.identity)
-    response.json({ ...profile, emailVerified: request.identity.emailVerified,
-      canUploadPhoto: request.identity.signInProvider !== 'google.com' })
+    response.json({ ...profile, emailVerified: request.identity.emailVerified })
   })
 
   router.patch('/me', authenticate, async (request, response) => {
@@ -123,17 +122,19 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     }
   })
   router.put('/me/photo', authenticate, limit, async (request, response) => {
-    if (request.identity.signInProvider === 'google.com')
-      fail(403, 'This account uses its Google profile photo.')
     const photoURL = profilePhoto(request.body?.photoURL)
     await store.syncUser(request.identity)
     response.json(await store.updateProfilePhoto(request.identity.id, photoURL))
   })
   router.delete('/me/photo', authenticate, limit, async (request, response) => {
-    if (request.identity.signInProvider === 'google.com')
-      fail(403, 'This account uses its Google profile photo.')
+    const { id, photoURL } = request.identity
+    const account = await firebaseAuth().getUser(id)
+    const google = account.providerData.find(provider => provider.providerId === 'google.com')
+    const defaultPhoto = google
+      ? googlePhotoURL(google.photoURL) || googlePhotoURL(photoURL)
+      : null
     await store.syncUser(request.identity)
-    response.json(await store.updateProfilePhoto(request.identity.id, null))
+    response.json(await store.updateProfilePhoto(id, defaultPhoto))
   })
   return router
 }

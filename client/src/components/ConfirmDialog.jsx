@@ -45,9 +45,6 @@ export default function ConfirmDialog({ title, children, confirmLabel, confirmKi
     >
       <form onSubmit={submit}>
         <div className="confirm-dialog-content">
-          {confirmKind === 'danger' && (
-            <span className="confirm-dialog-symbol" aria-hidden="true" />
-          )}
           <div className="confirm-dialog-copy">
             <h2 id={titleId}>{title}</h2>
             <div id={descriptionId} className="muted">{children}</div>

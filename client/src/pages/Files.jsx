@@ -47,7 +47,7 @@ function FileTree({ files, selected, openFile, onRemoveFolder }) {
             onClick={() => openFile(entry)}
           >
             <Icon
-              name={name.endsWith('.md') ? 'file' : selected === entry ? 'code' : 'code-muted'}
+              name={name.endsWith('.md') ? 'file' : 'code-muted'}
             />
             <span className="tree-entry-name">{name}</span>
           </button>
@@ -78,11 +78,11 @@ function FileTree({ files, selected, openFile, onRemoveFolder }) {
   }
 
   return (
-    <section className="panel file-tree">
+    <section className="panel file-tree" aria-labelledby="project-files-heading">
       <header className="file-tree-heading">
         <h2 id="project-files-heading">Files</h2>
         <span>
-          {files.length} {files.length === 1 ? 'file' : 'files'}
+          {query ? `${visibleFiles.length} of ${files.length}` : `${files.length} ${files.length === 1 ? 'file' : 'files'}`}
         </span>
       </header>
       <div className="file-tree-search">
@@ -185,7 +185,11 @@ function SelectableCode({ file, version, askAboutLines }) {
                 setSelection(null)
               }}>Clear selection</Button>
             </>
-          ) : <p className="muted">Highlight code to ask AI about specific lines.</p>}
+          ) : (
+            <p className="code-selection-hint muted">
+              <Icon name="spark-button" /> Select lines to ask AI
+            </p>
+          )}
         </div>
         <details>
           <summary>Enter line numbers</summary>
@@ -209,6 +213,10 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
   const [folderToDelete, setFolderToDelete] = useState('')
   const version = file?.versions[0]
   const previous = file?.versions[1]
+  const publishedAt = version?.date ? new Date(version.date) : null
+  const publishedLabel = publishedAt && !Number.isNaN(publishedAt.getTime())
+    ? publishedAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    : version?.date
   const folders = new Set()
   if (project.canDeleteFiles) {
     for (const entry of project.files) {
@@ -346,15 +354,17 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
             onRemoveFolder={project.canDeleteFiles ? confirmFolderRemoval : undefined}
           />
           <section className="panel file-view">
-            <div className="file-header">
-              <div>
-                <h2>{file.name}</h2>
-                <p className="file-path">{file.path}</p>
+            <header className="file-header">
+              <div className="file-identity">
+                <span className="file-identity-icon"><Icon name="code-card" /></span>
+                <div className="file-identity-copy">
+                  <h2>{file.name}</h2>
+                  <p className="file-path" title={file.path}>{file.path}</p>
+                </div>
               </div>
-              <div className="actions">
-                <Badge>Latest · v{version.number}</Badge>
+              <div className="actions file-header-actions">
                 {project.canAskAI && (
-                  <Button icon="spark-button" onClick={() => go('ask-ai', { file: file.path })}>
+                  <Button kind="compact" icon="spark-button" onClick={() => go('ask-ai', { file: file.path })}>
                     Ask AI
                   </Button>
                 )}
@@ -364,14 +374,16 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
                     icon="upload"
                     onClick={() => go('upload', { mode: 'version' })}
                   >
-                    Upload new version
+                    Upload version
                   </Button>
                 )}
               </div>
-            </div>
+            </header>
             <div className="file-tabs">
               <div className="file-tab-links">
-                <strong>Code</strong>
+                <span className="file-tab-current" aria-current="page">
+                  <Icon name="code" /> Code
+                </span>
                 <button onClick={() => go('history')}>
                   <Icon name="history" />
                   Version history
@@ -380,40 +392,46 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
                   All files
                 </button>
               </div>
-              {(project.canDraft || project.canDeleteFiles) && (
-                <FileActionMenu
-                  label="File actions"
-                  items={[
-                    project.canDraft && { label: 'Edit file', action: () => go('edit-file') },
-                    project.canDeleteFiles && {
-                      label: 'Remove file',
-                      danger: true,
-                      action: () => setRemoval({ type: 'file', path: file.path }),
-                    },
-                  ].filter(Boolean)}
-                />
-              )}
+              <div className="file-tab-meta">
+                <span className="file-version-label">
+                  <span className="file-version-dot" aria-hidden="true" /> Latest · v{version.number}
+                </span>
+                {(project.canDraft || project.canDeleteFiles) && (
+                  <FileActionMenu
+                    label="File actions"
+                    items={[
+                      project.canDraft && { label: 'Edit file', action: () => go('edit-file') },
+                      project.canDeleteFiles && {
+                        label: 'Remove file',
+                        danger: true,
+                        action: () => setRemoval({ type: 'file', path: file.path }),
+                      },
+                    ].filter(Boolean)}
+                  />
+                )}
+              </div>
             </div>
             {project.canAskAI ? (
               <SelectableCode key={JSON.stringify([file.path, version.number])} file={file} version={version} askAboutLines={askAboutLines} />
             ) : <CodeBlock content={version.content} path={file.path} label={file.name + ' code'} />}
-            <div className="file-footer">
+            <footer className="file-footer">
               <Avatar name={version.author} photoURL={version.photoURL} />
               <div className="grow">
                 <strong>
                   {version.author} published v{version.number}
                 </strong>
                 <small>
-                  {version.date}
-                  {version.note ? ` · ${version.note}` : ''}
+                  {publishedLabel}
+                  {publishedLabel && version.note ? ' · ' : ''}
+                  {version.note}
                 </small>
               </div>
               {previous && (
-                <Button icon="history-button" onClick={() => go('review')}>
+                <Button kind="compact" icon="history-button" onClick={() => go('review')}>
                   Compare with v{previous.number}
                 </Button>
               )}
-            </div>
+            </footer>
           </section>
         </div>
       )}

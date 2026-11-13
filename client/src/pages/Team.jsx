@@ -447,32 +447,32 @@ export function Invite({ project, go, invite, searchRecipients }) {
           Back to members
         </Button>
       </Heading>
-      <form className="panel padded form-panel stack-form" onSubmit={submit}>
+      <form className="panel padded stack-form" onSubmit={submit}>
         <fieldset className="stack-form invitation-fields" disabled={busy} onChange={() => { setSentTo(''); setError('') }}>
-        <InviteRecipient selected={recipient} searchRecipients={searchRecipients} onSelect={account => {
-          setRecipient(account)
-          setError('')
-          setSentTo('')
-        }} />
-        <label>
-          Access level
-          <select value={role} onChange={event => setRole(event.target.value)}>
-            <option>Editor</option>
-            <option>Viewer</option>
-          </select>
-          <small>{roles.find(item => item.name === role).description}</small>
-        </label>
-        {role === 'Editor' && <PermissionFields access={access} setAccess={setAccess} />}
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="actions form-actions">
-          <Button kind="primary" icon="invite" type="submit" busy={busy} disabled={!recipient}>
-            {busy ? 'Sending…' : 'Send invitation'}
-          </Button>
-        </div>
+          <div className="form-grid">
+            <div className={role === 'Editor' ? 'stack-form' : 'form-grid'}>
+              <InviteRecipient selected={recipient} searchRecipients={searchRecipients} onSelect={account => {
+                setRecipient(account)
+                setError('')
+                setSentTo('')
+              }} />
+              <label>
+                Access level
+                <select value={role} onChange={event => setRole(event.target.value)}>
+                  <option>Editor</option>
+                  <option>Viewer</option>
+                </select>
+                <small>{roles.find(item => item.name === role).description}</small>
+              </label>
+            </div>
+            {role === 'Editor' && <PermissionFields access={access} setAccess={setAccess} />}
+          </div>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <div className="actions form-actions">
+            <Button kind="primary" icon="invite" type="submit" busy={busy} disabled={!recipient}>
+              {busy ? 'Sending…' : 'Send invitation'}
+            </Button>
+          </div>
         </fieldset>
         {sentTo && <p className="notice" role="status">Invitation sent to {sentTo}.</p>}
       </form>
@@ -566,19 +566,21 @@ export function ProjectForm({ go, createProject }) {
           Back to projects
         </Button>
       </Heading>
-      <form className="panel padded form-panel stack-form" onSubmit={submit}>
-        <label>
-          Project name
-          <input name="name" placeholder="School Portal" maxLength={80} required />
-        </label>
-        <label>
-          Description
-          <input
-            name="description"
-            placeholder="A shared workspace for our school portal project."
-            maxLength={300}
-          />
-        </label>
+      <form className="panel padded stack-form" onSubmit={submit}>
+        <div className="form-grid">
+          <label>
+            Project name
+            <input name="name" placeholder="School Portal" maxLength={80} required />
+          </label>
+          <label>
+            Description
+            <input
+              name="description"
+              placeholder="A shared workspace for our school portal project."
+              maxLength={300}
+            />
+          </label>
+        </div>
         {error && (
           <p className="form-error" role="alert">
             {error}

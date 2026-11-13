@@ -2,25 +2,11 @@ import { useState } from 'react'
 import { Avatar, Button, Heading, Icon } from '../components/ui.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import TaskLinkedFiles from '../components/tasks/TaskLinkedFiles.jsx'
+import { TaskIcon, TaskStatus } from '../components/tasks/TaskStatus.jsx'
 import { linkedTaskFiles } from '../data/taskFiles.js'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
 
-const statusStyles = {
-  'To do': 'todo',
-  'In progress': 'active',
-  'For review': 'review',
-  Done: 'done',
-}
-const statuses = Object.keys(statusStyles)
-
-function TaskStatus({ status }) {
-  return (
-    <span className={'task-status status-' + statusStyles[status]}>
-      <span className="task-status-dot" aria-hidden="true" />
-      {status}
-    </span>
-  )
-}
+const statuses = ['To do', 'In progress', 'For review', 'Done']
 
 function TaskCard({ task, project, openTask }) {
   const member = project.members.find(person =>
@@ -42,7 +28,7 @@ function TaskCard({ task, project, openTask }) {
       <span className="task-assignee">
         {assignee === 'Unassigned' ? (
           <span className="task-unassigned">
-            <Icon name="people" />
+            <TaskIcon name="person" />
           </span>
         ) : (
           <Avatar name={assignee} photoURL={member?.photoURL} />
@@ -50,7 +36,7 @@ function TaskCard({ task, project, openTask }) {
         <span>{assignee}</span>
       </span>
       <span className={'task-file' + (files.length ? ' has-files' : '')}>
-        <Icon name="link" />
+        <TaskIcon name="file" />
         <span>
           {files.length === 1
             ? files[0].name
@@ -246,12 +232,17 @@ export function Tasks({ project, user, go, openTask }) {
             .map(status => {
               const tasks = visibleTasks.filter(task => task.status === status)
               return (
-                <section className={'task-column task-column-' + statusStyles[status]} key={status} aria-label={status}>
+                <section className="task-column" key={status} aria-label={status}>
                   <div className="task-column-heading">
                     <h2>
                       <TaskStatus status={status} />
                     </h2>
                     <span className="task-column-count">{tasks.length}</span>
+                    {status === 'To do' && project.canManageTasks && (
+                      <button className="task-column-add" type="button" aria-label="Create task" onClick={() => go('new-task')}>
+                        <TaskIcon name="plus" />
+                      </button>
+                    )}
                   </div>
                   <div className="task-column-cards">
                     {tasks.length ? (
@@ -260,11 +251,7 @@ export function Tasks({ project, user, go, openTask }) {
                       ))
                     ) : (
                       <div className="task-column-empty">
-                        <span className={'task-empty-marker status-' + statusStyles[status]} aria-hidden="true">
-                          <span className="task-status-dot" />
-                        </span>
-                        <strong>{status === 'Done' ? 'No completed tasks' : status === 'In progress' ? 'Nothing in progress' : status === 'For review' ? 'Nothing to review' : 'No tasks to do'}</strong>
-                        <span>{status === 'Done' ? 'Finished work will appear here.' : status === 'To do' ? 'Your team’s next steps will appear here.' : `Move a task to ${status.toLowerCase()} to see it here.`}</span>
+                        {status === 'Done' ? 'No completed tasks' : status === 'In progress' ? 'Nothing in progress' : status === 'For review' ? 'Nothing to review' : 'No tasks to do'}
                       </div>
                     )}
                   </div>

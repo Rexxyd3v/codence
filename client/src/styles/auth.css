@@ -31,6 +31,10 @@
   inset: 0;
   mask-image: linear-gradient(to right, #00000088, #000 12%, #000 21%, #00000066 32%, transparent 40%, transparent 60%, #00000066 68%, #000 79%, #000 88%, #00000088);
 }
+.auth-sign-in .auth-matrix {
+  opacity: .76;
+  mask-image: linear-gradient(to right, #0009, #000 14%, transparent calc(50% - 230px), transparent calc(50% + 230px), #000 86%, #0009);
+}
 .auth-matrix-column {
   position: absolute;
   top: 0;
@@ -124,6 +128,10 @@
   .auth-main { @apply px-6; }
   .auth-matrix-column:nth-child(even) { display: none; }
   .auth-matrix { mask-image: linear-gradient(to right, #000, #0000000a 26%, #0000000a 74%, #000); }
+  .auth-sign-in .auth-matrix {
+    opacity: .38;
+    mask-image: linear-gradient(to right, #000, transparent 28%, transparent 72%, #000);
+  }
   .auth-box { @apply gap-3.5; }
   .auth-email form input:not([type="file"]) { font-size: 16px; }
 }

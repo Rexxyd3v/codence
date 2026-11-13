@@ -6,9 +6,22 @@
 .brand-logo.is-loading .brand-logo-scan { animation-duration: 1.6s; }
 .brand-logo.is-loading .brand-logo-cursor { animation-duration: .65s; }
 .auth-mark .brand-logo { width: 48px; height: 48px; }
+.workspace-loading-screen {
+  @apply relative isolate overflow-hidden;
+  background: radial-gradient(ellipse 400px 290px at center, var(--surface), var(--page));
+}
+.workspace-loading-screen .auth-matrix {
+  opacity: .58;
+  mask-image: linear-gradient(90deg, #0008, #000 12%, transparent max(22%, calc(50% - 190px)), transparent min(78%, calc(50% + 190px)), #000 88%, #0008);
+}
+:root[data-theme="light"] .workspace-loading-screen .auth-matrix { filter: invert(1); opacity: .32; }
 .workspace-loading-content { @apply flex flex-col items-center px-5 text-center; }
-.workspace-loading-emblem { @apply mb-6 grid size-16 place-items-center; }
-.workspace-loading-emblem .brand-logo { width: 52px; height: 52px; }
+.workspace-loading-emblem {
+  @apply mb-5 grid size-[76px] place-items-center rounded-[18px] border;
+  border-color: var(--line);
+  background: var(--page);
+}
+.workspace-loading-emblem .brand-logo { width: 44px; height: 44px; }
 .workspace-loading-content > strong { font-size: 20px; letter-spacing: -.025em; }
 .workspace-loading-content > p { @apply mt-2; color: var(--muted); font-size: 13px; }
 .workspace-loading-track { @apply mt-6 h-0.5 w-28 overflow-hidden rounded-full; background: var(--line); }

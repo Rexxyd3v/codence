@@ -57,7 +57,7 @@ export default function Auth({ page }) {
   }
 
   return (
-    <div className="auth">
+    <div className={signingIn ? 'auth auth-sign-in' : 'auth'}>
       <header className="auth-header">
         <a href="#sign-in" aria-label="Codence sign in">
           <Brand />

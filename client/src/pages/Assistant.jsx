@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
 import { CodeBlock } from '../components/Code.jsx'
@@ -128,6 +128,9 @@ export function AskAI({
 }) {
   const context = chatKey
   const [input, setInput] = useState({ context: '', text: '' })
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const historyId = useId()
+  const activeChat = history.find(entry => entry.key === chatKey)
   const conversation = useRef(null)
   const composer = useRef(null)
   useEffect(() => {
@@ -175,21 +178,55 @@ export function AskAI({
         description="Explore your project, request a new file, or review an edit."
       />
       <div className="assistant-layout">
+        {canAskAI && (
+          <aside className="assistant-sidebar" aria-label="Chat history">
+            <div className="assistant-sidebar-heading">
+              <h2>Chat history</h2>
+              <button type="button" className="assistant-history-toggle" aria-expanded={historyOpen}
+                aria-controls={historyId} onClick={() => setHistoryOpen(open => !open)}>
+                <Icon name="history" /> Chat history <Icon name="down" />
+              </button>
+              <Button kind="compact" icon="plus" disabled={busy || !messages.length} onClick={() => {
+                newChat()
+                setHistoryOpen(false)
+                composer.current?.focus()
+              }}>
+                New chat
+              </Button>
+            </div>
+            <div id={historyId} className={historyOpen ? 'assistant-chat-list is-open' : 'assistant-chat-list'}>
+              {history.length ? (
+                <ul>
+                  {history.map(entry => (
+                    <li key={entry.key}>
+                      <button type="button" disabled={busy} aria-current={entry.key === chatKey ? 'true' : undefined}
+                        title={entry.title} onClick={() => {
+                          selectChat(entry)
+                          setHistoryOpen(false)
+                        }}>
+                        <span className="assistant-chat-title">{entry.title}</span>
+                        <span className="assistant-chat-scope">
+                          {entry.path || (entry.scope === 'project' ? 'Whole project' : 'Single file')}
+                          {entry.selection && ` · L${entry.selection.startLine}–${entry.selection.endLine}`}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="muted">Your chats will appear here.</p>}
+            </div>
+          </aside>
+        )}
         <section className="panel chat-panel">
           <header className="panel-heading">
-            <div className="actions">
+            <div className="assistant-chat-heading">
               <span className="icon-tile">
                 <ProviderLogo provider={provider} />
               </span>
-              <h2>AI assistant</h2>
-            </div>
-            <div className="actions">
-              <Badge>{provider}</Badge>
-              {canAskAI && (
-                <Button kind="compact" icon="plus" disabled={busy || !messages.length} onClick={newChat}>
-                  New chat
-                </Button>
-              )}
+              <div className="min-w-0">
+                <h2 title={activeChat?.title}>{activeChat?.title || 'New conversation'}</h2>
+                <small className="muted">{provider}</small>
+              </div>
             </div>
           </header>
           <div className="assistant-toolbar">
@@ -216,39 +253,11 @@ export function AskAI({
                 {files.length} published {files.length === 1 ? 'file' : 'files'}
               </Badge>
             </div>
-            {wholeProject ? (
-              <p className="muted">
-                Ask about the project{canUpload ? ' or request a new file to review' : ''}.
-              </p>
-            ) : (
-              files.length > 0 && (
-                <FileContext key={context} files={files} file={file} selectFile={selectFile} busy={busy}
-                  selection={selection} selectedCode={selectedCode} clearSelection={clearSelection} />
-              )
+            {!wholeProject && files.length > 0 && (
+              <FileContext key={context} files={files} file={file} selectFile={selectFile} busy={busy}
+                selection={selection} selectedCode={selectedCode} clearSelection={clearSelection} />
             )}
             {selectionError && <p className="ai-review-error" role="alert">{selectionError}</p>}
-            {canAskAI && (
-              <label className="context-picker assistant-history">
-                Chat history
-                <select
-                  value={history.some(entry => entry.key === chatKey) ? chatKey : ''}
-                  disabled={busy || !history.length}
-                  onChange={event => {
-                    const entry = history.find(chat => chat.key === event.target.value)
-                    if (entry) selectChat(entry)
-                  }}
-                >
-                  <option value="" disabled>{history.length ? 'Choose a previous chat' : 'No saved chats yet'}</option>
-                  {history.map(entry => (
-                    <option value={entry.key} key={entry.key}>
-                      {(entry.path || (entry.scope === 'project' ? 'Whole project' : 'Single file')) +
-                        (entry.selection ? `:${entry.selection.startLine}–${entry.selection.endLine}` : '') +
-                        ' · ' + (entry.title.length > 72 ? entry.title.slice(0, 72) + '…' : entry.title)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
           </div>
           <div
             ref={conversation}
@@ -523,7 +532,7 @@ export function ProviderForm({
       <AiSettingsFeedback loading={loading || !ready} error={error} retry={retry} />
       {ready && !loading && (
         <form
-          className="panel padded form-panel stack-form"
+          className="panel padded stack-form"
           onSubmit={async event => {
             event.preventDefault()
             const fields = new FormData(event.currentTarget)
@@ -556,7 +565,7 @@ export function ProviderForm({
             </div>
           </div>
           {personal && (
-            <>
+            <div className="form-grid">
               <label>
                 {saved?.hasKey ? 'Replace API key' : 'API key'}
                 <input
@@ -594,28 +603,30 @@ export function ProviderForm({
                 <small>Choose a model available to your API account.</small>
                 {id === 'openai' && <small>OpenAI responses also require available API credits. Saving a key checks model access, not your credit balance.</small>}
               </label>
-            </>
+            </div>
           )}
           <p className="muted">
             {personal
               ? 'Your key is checked before saving, encrypted on the server, and used only for your requests. Usage is billed to your provider account.'
               : 'No personal key is needed. You can return to Gemini at any time.'}
           </p>
-          <div className="actions form-actions">
-            <Button onClick={() => go('ai-settings')}>Cancel</Button>
-            <Button kind="primary" icon="check" type="submit">
-              {personal
-                ? saved?.hasKey
-                  ? 'Save and use provider'
-                  : 'Connect and use provider'
-                : 'Use default Gemini'}
-            </Button>
+          <div className="panel-heading">
+            {personal && saved?.hasKey && (
+              <Button kind="danger" onClick={() => setRemoving(true)}>
+                Remove saved key
+              </Button>
+            )}
+            <div className="actions form-actions ml-auto">
+              <Button onClick={() => go('ai-settings')}>Cancel</Button>
+              <Button kind="primary" icon="check" type="submit">
+                {personal
+                  ? saved?.hasKey
+                    ? 'Save and use provider'
+                    : 'Connect and use provider'
+                  : 'Use default Gemini'}
+              </Button>
+            </div>
           </div>
-          {personal && saved?.hasKey && (
-            <Button kind="danger" onClick={() => setRemoving(true)}>
-              Remove saved key
-            </Button>
-          )}
         </form>
       )}
       {removing && (

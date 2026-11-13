@@ -20,12 +20,12 @@ export function useAccount() {
       const googleProfile = current.providerData.find(
         provider => provider.providerId === 'google.com'
       )
+      const googlePhotoURL = googleProfile ? googleProfile.photoURL || current.photoURL : null
       if (auth.currentUser?.uid === current.uid) {
         setProfile({
           ...next,
-          photoURL: next.canUploadPhoto === false
-            ? googleProfile?.photoURL || current.photoURL || next.photoURL
-            : next.photoURL || current.photoURL,
+          googlePhotoURL,
+          photoURL: next.photoURL || googlePhotoURL,
         })
       }
     } catch (error) {

@@ -19,9 +19,15 @@
 :root[data-theme="light"] .badge-added { background: #eaf5ee; border-color: #c5e1cf; color: #24613c; }
 :root[data-theme="light"] .badge-removed { background: #fbefef; border-color: #edcdd1; color: #962f42; }
 
-.code-line:is(.added, .removed) {
-  box-shadow: inset 3px 0 0 currentColor;
+.code-line.added {
+  background: color-mix(in srgb, var(--added-bg) 87%, #242426);
+  color: #80e4a4;
 }
+.code-line.removed {
+  background: color-mix(in srgb, var(--removed-bg) 87%, #242426);
+  color: #ff99a8;
+}
+.code-line:is(.added, .removed) { box-shadow: inset 3px 0 0 currentColor; }
 .code-line:is(.added, .removed) code { color: #f2f4f3; }
 .code-line:is(.added, .removed) .line-number { color: #c8cdd0; }
 .code-line:is(.added, .removed) .diff-mark { font-weight: 700; }

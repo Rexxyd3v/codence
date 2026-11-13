@@ -112,15 +112,17 @@ export const store = {
     ])
   },
   async syncUser(identity) {
-    const photo = !identity.signInProvider || identity.signInProvider === 'google.com'
-      ? identity.photoURL || null : null
+    const photo = identity.photoURL || null
     await database().execute(
       `
         INSERT INTO users (id, email, name, photo_url)
         VALUES (?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
           email = ?,
-          photo_url = COALESCE(?, photo_url)
+          photo_url = CASE
+            WHEN photo_url LIKE 'data:image/%' THEN photo_url
+            ELSE COALESCE(?, photo_url)
+          END
       `,
       [
         identity.id,
@@ -138,7 +140,7 @@ export const store = {
     return this.user(id)
   },
   async updateProfilePhoto(id, photoURL) {
-    if (photoURL) {
+    if (photoURL?.startsWith('data:image/')) {
       const [[column]] = await database().query("SELECT CHARACTER_MAXIMUM_LENGTH AS capacity FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'photo_url'")
       if (!column || Number(column.capacity) < photoURL.length)
         fail(503, 'Profile photo uploads need a workspace database update.')

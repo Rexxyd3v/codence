@@ -1,4 +1,5 @@
 import { Avatar, Button, Heading, Icon } from '../components/ui.jsx'
+import { TaskIcon, TaskStatus } from '../components/tasks/TaskStatus.jsx'
 
 function activityDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}T/.test(value || '')) return { label: value || 'Date unavailable' }
@@ -53,15 +54,18 @@ export default function Overview({ project, go, openFile }) {
         </div>
         <div className="overview-stats">
           <button onClick={() => go('tasks')} className="overview-stat">
-            <span className="overview-stat-label"><span className="overview-dot active" />In progress</span>
+            <TaskStatus status="In progress" />
             <strong>{active}</strong>
           </button>
           <button onClick={() => go('tasks')} className="overview-stat">
-            <span className="overview-stat-label"><span className="overview-dot review" />For review</span>
+            <TaskStatus status="For review" />
             <strong>{reviews}</strong>
           </button>
           <button onClick={() => go('files')} className="overview-stat">
-            <span className="overview-stat-label"><Icon name="folder" />Files</span>
+            <span className="task-status">
+              <span className="task-status-icon"><TaskIcon name="file" /></span>
+              Files
+            </span>
             <strong>{project.files.length}</strong>
           </button>
         </div>

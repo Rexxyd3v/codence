@@ -445,7 +445,7 @@ export function RenameUpload({ draft, project, go, reviewUpload }) {
           Back
         </Button>
       </Heading>
-      <form className="panel padded form-panel stack-form" onSubmit={submit}>
+      <form className="panel padded stack-form" onSubmit={submit}>
         <label>
           Filename
           <input
