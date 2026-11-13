@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
+import { inlineThreads, threadMatches } from '../components/ReviewLineThread.jsx'
 import AIReview from '../components/AIReview.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { compareCode } from '../data/codeDiff.js'
@@ -465,7 +466,7 @@ export function EditFile({ file, go, reviewUpload }) {
   )
 }
 
-export function History({ file, project, user, postComment, go, compare }) {
+export function History({ file, project, user, postComment, resolveThread, go, compare }) {
   const previous = file.versions[1]
   return (
     <>
@@ -486,7 +487,10 @@ export function History({ file, project, user, postComment, go, compare }) {
           </div>
           <Badge>Latest · v{file.versions[0].number}</Badge>
         </div>
-        {file.versions.map((version, index) => (
+        {file.versions.map((version, index) => {
+          const target = { path: file.path, version: version.number }
+          const canComment = project.reviewCommentsReady !== false && (project.canPublish || (project.canDraft && version.authorId === (user.id || user.email)))
+          return (
           <Fragment key={version.number}><div className="history-row">
             <Avatar name={version.author} photoURL={version.photoURL} />
             <div className="grow">
@@ -514,21 +518,38 @@ export function History({ file, project, user, postComment, go, compare }) {
               members={project.members}
               unavailable={project.reviewCommentsReady === false}
               note={version.note} authorId={version.authorId}
-              canComment={project.canPublish || (project.canDraft && version.authorId === (user.id || user.email))}
-              onPost={content => postComment({ path: file.path, version: version.number }, content)} />
+              canComment={canComment}
+              onReply={canComment ? (content, thread) => postComment(target, content, thread) : undefined}
+              onResolve={canComment ? (id, resolved) => resolveThread(target, id, resolved) : undefined}
+              onPost={content => postComment(target, content)} />
           </details></Fragment>
-        ))}
+        )})}
       </section>
     </>
   )
 }
 
-export function Review({ file, project, user, postComment, before, go, task, openTask, restore, canRestore, reviewCode }) {
+export function Review({ file, project, user, postComment, resolveThread, before, go, task, openTask, restore, canRestore, reviewCode }) {
   const [confirmRestore, setConfirmRestore] = useState(false)
+  const [showFullDiff, setShowFullDiff] = useState(false)
   const version = file.versions[0]
   const changes = compareCode(before.content, version.content)
   const hasCodeChanges = changes.some(change => change.added || change.removed)
   const showAIReview = project.canAskAI && hasCodeChanges
+  const target = { path: file.path, version: version.number }
+  const canComment = project.reviewCommentsReady !== false &&
+    (project.canPublish || (project.canDraft && version.authorId === (user.id || user.email)))
+  const discussion = {
+    threads: inlineThreads(version.comments),
+    members: project.members,
+    beforeVersion: before.number,
+    revision: version.lineRevision,
+    onPost: canComment ? (content, thread) => postComment(target, content, thread) : undefined,
+    onResolve: canComment ? (id, resolved) => resolveThread(target, id, resolved) : undefined,
+  }
+  const previousThreads = discussion.threads.filter(thread => !threadMatches(thread, {
+    ...discussion, path: file.path, side: thread.anchor.side,
+  }))
 
   return (
     <>
@@ -570,10 +591,17 @@ export function Review({ file, project, user, postComment, before, go, task, ope
           onReview={reviewCode}
         />
       )}
+      {hasCodeChanges && (
+        <div className="review-context-toggle">
+          <Button kind="compact" aria-pressed={showFullDiff} onClick={() => setShowFullDiff(!showFullDiff)}>
+            {showFullDiff ? 'Hide unchanged lines' : 'Show unchanged lines'}
+          </Button>
+        </div>
+      )}
       <div
         className={
           hasCodeChanges
-            ? 'diff-layout published-review has-code-changes'
+            ? 'diff-layout published-review has-code-changes' + (showFullDiff ? ' show-full-diff' : '')
             : 'diff-layout published-review'
         }
       >
@@ -583,11 +611,13 @@ export function Review({ file, project, user, postComment, before, go, task, ope
             <small>Previous version</small>
           </header>
           <CodeBlock
+            key={version.number + ':' + before.number}
             content={before.content}
             path={file.path}
             changes={changes}
             side="before"
             reviewLines={showAIReview}
+            discussion={discussion}
             label="Previous code"
           />
         </section>
@@ -597,15 +627,18 @@ export function Review({ file, project, user, postComment, before, go, task, ope
             <small>Latest published version</small>
           </header>
           <CodeBlock
+            key={version.number}
             content={version.content}
             path={file.path}
             changes={changes}
             side="after"
             reviewLines={showAIReview}
+            discussion={discussion}
             label="Latest code"
           />
         </section>
       </div>
+      {canComment && <p className="review-line-hint muted">Select a line number to comment.</p>}
       <div className="review-actions">
         <div className="actions">
           <Badge tone="added">+ Added lines</Badge>
@@ -628,8 +661,11 @@ export function Review({ file, project, user, postComment, before, go, task, ope
         members={project.members}
         unavailable={project.reviewCommentsReady === false}
         note={version.note} authorId={version.authorId}
-        canComment={project.canPublish || (project.canDraft && version.authorId === (user.id || user.email))}
-        onPost={content => postComment({ path: file.path, version: version.number }, content)} />
+        canComment={canComment}
+        lineThreads={previousThreads}
+        onReply={discussion.onPost}
+        onResolve={discussion.onResolve}
+        onPost={content => postComment(target, content)} />
       {confirmRestore && canRestore && (
         <ConfirmDialog title={`Restore v${before.number}?`} confirmLabel="Restore and publish"
           confirmKind="primary" confirm={() => restore(before)} dismiss={() => setConfirmRestore(false)}>

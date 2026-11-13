@@ -1,7 +1,9 @@
 export function draftNotificationId(draft, project) {
   const current = project.files.find(file => file.path === draft.path)
-  return JSON.stringify(['draft', draft.id, draft.submissionId || '', draft.base,
-    current?.versions[0]?.number ?? null])
+  const parts = ['draft', draft.id, draft.submissionId || '', draft.base, current?.versions[0]?.number ?? null]
+  if (draft.review?.status) parts.push(draft.review.status, draft.review.date)
+  if (draft.submissionId && draft.reviewerId) parts.push(draft.reviewerId)
+  return JSON.stringify(parts)
 }
 
 export function taskNotificationId(task) {

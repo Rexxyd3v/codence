@@ -6,8 +6,10 @@ import { uploadLimits } from '../data/uploadLimits.js'
 import { readTextFile } from '../data/readTextFile.js'
 import { skipFolderFile } from '../data/uploadSelection.js'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
+import { inlineThreads, threadMatches } from '../components/ReviewLineThread.jsx'
 import AIReview from '../components/AIReview.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import { reviewStatus } from './ReviewInbox.jsx'
 
 export function TaskSelect({ tasks, value, onChange }) {
   return (
@@ -483,7 +485,13 @@ export function ReviewUpload({
   submitDraft,
   publishSubmitted,
   readOnly,
+  ownDraft,
+  fromReviewInbox,
+  reviewInboxView,
+  userId,
   postComment,
+  resolveThread,
+  decideReview,
   reviewCode,
 }) {
   const latest = file?.versions[0]
@@ -496,7 +504,31 @@ export function ReviewUpload({
   const [note, setNote] = useState(draft.note || '')
   const [message, setMessage] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [requestingChanges, setRequestingChanges] = useState(false)
+  const [reviewNote, setReviewNote] = useState('')
+  const [reviewerChoice, setReviewerChoice] = useState(null)
+  const reviewers = project.members.filter(member => member.id !== (draft.authorId || userId) &&
+    project.eligibleReviewerIds?.includes(member.id))
+  const selectedReviewerId = reviewerChoice ?? draft.reviewerId ?? ''
+  const reviewerId = reviewers.some(member => member.id === selectedReviewerId) ? selectedReviewerId : ''
+  const assignedReviewer = project.members.find(member => member.id === draft.reviewerId)
   const next = (latest?.number || 0) + 1
+  const changesRequested = draft.review?.status === 'changes-requested'
+  const canComment = project.reviewCommentsReady !== false && (readOnly ? project.canPublish && draft.submissionId : project.canDraft)
+  const canDecide = readOnly && project.canPublish && draft.submissionId && !changesRequested &&
+    project.reviewCommentsReady !== false
+  const target = { draft }
+  const discussion = {
+    threads: inlineThreads(draft.comments),
+    beforeVersion: latest?.number ?? null,
+    revision: draft.lineRevision,
+    members: project.members,
+    onPost: canComment && draftSaved ? (content, thread) => postComment(target, content, thread) : undefined,
+    onResolve: canComment ? (id, value) => resolveThread(target, id, value) : undefined,
+  }
+  const previousThreads = discussion.threads.filter(thread => !threadMatches(thread, {
+    ...discussion, path: draft.path, side: thread.anchor.side,
+  }))
 
   return (
     <>
@@ -521,10 +553,23 @@ export function ReviewUpload({
                 : 'Check the uploaded content and link it to your work.'
         }
       >
-        <Button icon="back" onClick={() => go('files')}>
-          Back to files
+        <Button icon="back" onClick={() => fromReviewInbox
+          ? go('reviews', { view: reviewInboxView || (ownDraft ? 'mine' : 'team') }) : go('files')}>
+          {fromReviewInbox ? 'Back to reviews' : 'Back to files'}
         </Button>
       </Heading>
+      {draft.review && (
+        <div className="notice review-decision" role="status">
+          <Badge tone={changesRequested ? 'review-requested' : conflict ? 'neutral' : 'review-approved'}>
+            {reviewStatus(draft, conflict)}
+          </Badge>
+          <div>
+            <strong>{draft.review.reviewer}</strong>
+            {draft.review.note && <p>{draft.review.note}</p>}
+            {changesRequested && <small>{ownDraft ? 'Update the draft and submit it again.' : 'Waiting for the author to submit an update.'}</small>}
+          </div>
+        </div>
+      )}
       {conflict && (
         <div className="notice conflict-notice">
           <Icon name="warning" />
@@ -567,11 +612,13 @@ export function ReviewUpload({
               <small>Published by {latest.author}</small>
             </header>
             <CodeBlock
+              key={latest.number}
               content={latest.content}
               path={draft.path}
               changes={changes}
               side="before"
               reviewLines={showAIReview}
+              discussion={discussion}
               label="Team version"
             />
           </section>
@@ -583,15 +630,20 @@ export function ReviewUpload({
             <small>{draft.note === 'AI-created file' ? 'AI-generated draft' : 'Uploaded file'}</small>
           </header>
           <CodeBlock
+            key={draft.lineRevision || draft.id}
             content={draft.content}
             path={draft.path}
             changes={changes}
             side="after"
             reviewLines={showAIReview}
+            discussion={discussion}
             label="Uploaded content"
           />
         </section>
       </div>
+      {canComment && <p className="review-line-hint muted">
+        {draftSaved ? 'Select a line number to comment.' : 'Save the draft to comment on its lines.'}
+      </p>}
       {conflict && !readOnly && (
         <section className="panel padded resolution">
           <h2>Your resolved version</h2>
@@ -617,20 +669,49 @@ export function ReviewUpload({
         comments={draft.comments}
         note={readOnly ? draft.note : undefined}
         authorId={draft.authorId}
-        canComment={readOnly ? project.canPublish && draft.submissionId : project.canDraft}
+        canComment={canComment}
+        lineThreads={previousThreads}
+        onReply={discussion.onPost}
+        onResolve={discussion.onResolve}
         onPost={content => postComment({ draft: { ...draft, note, content: resolved } }, content)}
       />
+      {canDecide && requestingChanges && (
+        <form className="panel padded review-request-form" onSubmit={async event => {
+          event.preventDefault()
+          if (await decideReview(draft, 'changes-requested', reviewNote)) setRequestingChanges(false)
+        }}>
+          <label>What should the author change?
+            <textarea required value={reviewNote} rows={3} maxLength={2000} onChange={event => setReviewNote(event.target.value)} />
+          </label>
+          <div className="actions">
+            <Button onClick={() => setRequestingChanges(false)}>Cancel</Button>
+            <Button type="submit" kind="primary" disabled={!reviewNote.trim()}>Send request</Button>
+          </div>
+        </form>
+      )}
       <div className="review-actions">
         {readOnly ? (
-          <span className="muted">
-            {project.tasks.find(task => task.id === draft.taskId)?.title || 'No linked task'}
-          </span>
+          <div>
+            <small>{project.tasks.find(task => task.id === draft.taskId)?.title || 'No linked task'}</small>
+            {assignedReviewer && <small>Assigned to {assignedReviewer.name}</small>}
+          </div>
         ) : (
-          <TaskSelect
-            tasks={project.tasks}
-            value={draft.taskId}
-            onChange={taskId => updateDraft({ ...draft, taskId })}
-          />
+          <div className="review-submission-fields">
+            <TaskSelect
+              tasks={project.tasks}
+              value={draft.taskId}
+              onChange={taskId => updateDraft({ ...draft, taskId })}
+            />
+            {project.canDraft && project.reviewCommentsReady !== false && reviewers.length > 0 && (
+              <label>
+                Reviewer
+                <select value={reviewerId} onChange={event => setReviewerChoice(event.target.value)}>
+                  <option value="">Any reviewer</option>
+                  {reviewers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
         )}
         <div className="actions">
           {!readOnly && project.canDraft && (
@@ -655,6 +736,7 @@ export function ReviewUpload({
                   submitDraft({
                     ...draft,
                     note,
+                    reviewerId,
                     base: conflict ? (latest?.number ?? null) : draft.base,
                     content: resolved,
                   })
@@ -664,12 +746,20 @@ export function ReviewUpload({
               </Button>
             </>
           )}
-          {readOnly && project.canPublish && draft.submissionId && (
+          {canDecide && !requestingChanges && (
+            <>
+              <Button onClick={() => setRequestingChanges(true)}>Request changes</Button>
+              {!conflict && draft.review?.status !== 'approved' && (
+                <Button icon="check" onClick={() => decideReview(draft, 'approved')}>Approve</Button>
+              )}
+            </>
+          )}
+          {readOnly && project.canPublish && draft.submissionId && !changesRequested && !requestingChanges && (
             <Button icon="check" kind="primary" onClick={() => publishSubmitted(draft)}>
               {conflict ? 'Return to author' : 'Publish submitted change'}
             </Button>
           )}
-          {!readOnly && project.canPublish && (
+          {!readOnly && project.canPublish && !changesRequested && (
             <Button
               icon="check"
               kind="primary"

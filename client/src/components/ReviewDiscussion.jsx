@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Avatar, Button } from './ui.jsx'
+import ReviewLineThread, { inlineThreads } from './ReviewLineThread.jsx'
 
 function commentPhoto(comment, members) {
   const member = comment.authorId
@@ -16,11 +17,15 @@ export default function ReviewDiscussion({ comments = [], note, canComment, onPo
   savedText = 'Comments are saved with this change.',
   accessText = 'The change author and members with review/publish access can comment.',
   members = [],
+  lineThreads = inlineThreads(comments),
+  onReply,
+  onResolve,
 }) {
   const id = useId()
   const [content, setContent] = useState('')
   const [posting, setPosting] = useState(false)
   const [error, setError] = useState('')
+  const generalComments = comments.filter(comment => !comment.anchor && !comment.threadId)
   async function submit(event) {
     event.preventDefault()
     if (posting || !content.trim()) return
@@ -37,8 +42,8 @@ export default function ReviewDiscussion({ comments = [], note, canComment, onPo
     <section className="panel review-discussion" aria-labelledby={id}>
       <header className="panel-heading"><h2 id={id}>{title}</h2><span className="muted">{comments.length} {comments.length === 1 ? 'comment' : 'comments'}</span></header>
       {note && <div className="review-change-note"><strong>What changed and why</strong><p>{note}</p></div>}
-      {comments.length ? <ol className="review-comments">
-        {comments.map(comment => (
+      {generalComments.length ? <ol className="review-comments">
+        {generalComments.map(comment => (
           <li key={comment.id}>
             <Avatar name={comment.author} photoURL={commentPhoto(comment, members)} />
             <div className="review-comment-copy">
@@ -47,7 +52,13 @@ export default function ReviewDiscussion({ comments = [], note, canComment, onPo
             </div>
           </li>
         ))}
-      </ol> : <p className="review-discussion-empty">{emptyText}</p>}
+      </ol> : !comments.length && <p className="review-discussion-empty">{emptyText}</p>}
+      {lineThreads.length > 0 && (
+        <details className="review-previous-threads">
+          <summary>Line discussions · {lineThreads.length}</summary>
+          <ReviewLineThread threads={lineThreads} members={members} onPost={onReply} onResolve={onResolve} />
+        </details>
+      )}
       {unavailable ? <p className="review-discussion-access">Review comments will be available after the workspace update.</p> : canComment ? <form className="review-comment-form" onSubmit={submit}>
         <label htmlFor={id + '-comment'}>{commentLabel}</label>
         <textarea id={id + '-comment'} value={content} onChange={event => setContent(event.target.value)} maxLength={2000} rows={3} disabled={posting} placeholder={placeholder} />

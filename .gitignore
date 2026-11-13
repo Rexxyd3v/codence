@@ -4,6 +4,10 @@ dist/
 .env
 .env.*
 /server/backups/
+/server/src/db/migrations/
+tests/
+test/
+__tests__/
 coverage/
 test-results/
 playwright-report/

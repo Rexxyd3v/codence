@@ -22,4 +22,55 @@
 .history-discussion { padding: 0 0 14px; }
 .history-discussion > summary { padding: 8px 0; color: var(--muted); font-size: 12px; }
 .history-discussion .review-discussion { margin-top: 8px; }
+
+.line-comment-trigger { position: relative; padding-left: 3px; font: inherit; text-align: right; }
+.line-comment-trigger:hover, .line-comment-trigger[aria-expanded="true"] { background: var(--soft); color: var(--ink); }
+.line-comment-trigger:focus-visible { outline-offset: -2px; }
+.line-thread-dot { position: absolute; inset: 2px 2px auto auto; width: 4px; height: 4px; border-radius: 50%; background: var(--task-review); }
+.line-thread { position: sticky; left: 0; width: 100%; min-width: 0; padding: 12px 14px; background: var(--page); border-block: 1px solid var(--line); font: 13px/1.5 "DM Sans Variable", sans-serif; }
+.line-thread-heading { margin-bottom: 10px; }
+.line-thread-heading strong, .line-thread-source strong { font: 12px/1.5 var(--mono); }
+.line-thread-entry + .line-thread-entry, .line-thread-entry + .line-thread-form { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.line-thread-source { display: grid; gap: 5px; margin-bottom: 10px; color: var(--muted); overflow-wrap: anywhere; }
+.line-thread-source code { white-space: pre-wrap; }
+.line-thread-comment { display: flex; gap: 9px; padding-block: 7px; }
+.line-thread-comment .avatar { width: 24px; height: 24px; font-size: 10px; }
+.line-thread-comment .review-comment-copy > p { margin-top: 4px; }
+.line-thread-comment .review-comment-meta time { margin-left: 0; }
+.line-thread-actions, .line-thread-form .actions, .review-request-form .actions { justify-content: flex-end; }
+.line-thread-form, .review-request-form { display: grid; gap: 10px; }
+.line-thread-form textarea { width: 100%; }
+.line-thread-resolved { color: var(--task-done); font-size: 12px; }
+.review-previous-threads { margin-top: 12px; color: var(--muted); font-size: 13px; }
+.review-previous-threads > summary { padding: 8px 0; }
+.review-previous-threads .line-thread { color: var(--ink); border: 1px solid var(--line); border-radius: 9px; }
+.review-line-hint { margin-top: 8px; font-size: 12px; }
+.review-context-toggle { display: none; }
+.review-inbox-switch { margin-bottom: 16px; }
+.review-submission-fields { display: flex; flex-wrap: wrap; gap: 12px; min-width: 0; }
+.review-submission-fields > label { flex: 1 1 160px; min-width: min(160px, 100%); }
+.review-inbox-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 16px 18px; }
+.review-inbox-row + .review-inbox-row { border-top: 1px solid var(--line); }
+.review-inbox-file-link { text-align: left; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.review-inbox-file-link:hover { text-decoration: underline; }
+.review-inbox-file small { margin-top: 3px; overflow-wrap: anywhere; }
+.review-inbox-actions { justify-content: flex-end; align-self: center; }
+.review-inbox-note, .review-decision p { margin-top: 4px; color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-inbox-empty { display: grid; justify-items: center; gap: 8px; padding: 32px 18px; text-align: center; }
+.review-inbox-empty h2 { font-size: 15px; }
+.review-inbox-empty p { font-size: 13px; }
+.review-inbox-empty .button { margin-top: 4px; }
+.badge.badge-review-approved { color: var(--task-done); }
+.badge.badge-review-requested { color: var(--task-review); }
+.review-decision { margin-top: 14px; align-items: flex-start; }
+.review-decision small { margin-top: 6px; }
+.review-request-form { margin-top: 18px; }
+
+@media (max-width: 650px) {
+  .review-context-toggle { display: block; margin-top: 12px; }
+  .ai-review:has(.ai-review-results) + .review-context-toggle { display: none; }
+  .line-thread-form textarea { font-size: 16px; }
+  .review-inbox-row { grid-template-columns: auto minmax(0, 1fr); padding-inline: 14px; }
+  .review-inbox-actions { grid-column: 2; justify-content: flex-start; }
+}
 @media (max-width: 650px) { .review-discussion { padding: 16px; } .review-comment-meta time { margin-left: 0; flex-basis: 100%; } .review-comment-form textarea { font-size: 16px; } }

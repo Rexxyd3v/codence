@@ -79,9 +79,26 @@ function writePermissions(row) {
 
 function readComments(row) {
   const value = row.comments
-  const comments = typeof value === 'string' ? JSON.parse(value) : value
+  const stored = typeof value === 'string' ? JSON.parse(value) : value
+  const comments = Array.isArray(stored) ? stored : stored?.comments
   const { comments: _comments, ...rest } = row
-  return comments?.length ? { ...rest, comments } : rest
+  return {
+    ...rest,
+    ...(comments?.length ? { comments } : {}),
+    ...(stored?.review ? { review: stored.review } : {}),
+    ...(typeof stored?.reviewerId === 'string' && stored.reviewerId ? { reviewerId: stored.reviewerId } : {}),
+  }
+}
+
+function writeDraftReview(draft) {
+  if (draft.review || draft.reviewerId) {
+    return JSON.stringify({
+      comments: draft.comments || [],
+      ...(draft.review && { review: draft.review }),
+      ...(draft.reviewerId && { reviewerId: draft.reviewerId }),
+    })
+  }
+  return draft.comments?.length ? JSON.stringify(draft.comments) : null
 }
 
 export async function loadProject(connection, row, summary = false) {
@@ -340,7 +357,7 @@ const tables = [
         draft.note || '',
         draft.authorId,
         draft.submissionId || null,
-        draft.comments?.length ? JSON.stringify(draft.comments) : null,
+        writeDraftReview(draft),
       ]),
   },
   {

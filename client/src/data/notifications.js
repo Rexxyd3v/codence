@@ -9,7 +9,8 @@ export function projectNotifications(project, user) {
 
   for (const draft of project.drafts || []) {
     const own = !draft.authorId || draft.authorId === user.id
-    const canReview = Boolean(draft.submissionId && project.canPublish)
+    const canReview = Boolean(!own && draft.submissionId && project.canPublish &&
+      (!draft.reviewerId || draft.reviewerId === user.id))
     if (!own && !canReview) continue
 
     const author = project.members.find(member => member.id === draft.authorId)
@@ -17,13 +18,18 @@ export function projectNotifications(project, user) {
     const conflict = (current?.versions[0].number ?? null) !== draft.base
     let description = draft.submissionId ? 'Submitted for review' : 'Continue your saved draft'
     if (canReview) description = (author?.name || 'A teammate') + ' submitted a draft'
+    if (canReview && draft.reviewerId) description = (author?.name || 'A teammate') + ' assigned you a review'
     if (conflict)
       description = 'The published file changed. Review this draft against the latest version.'
+    if (own && draft.review?.status === 'approved') description = 'Your draft was approved.'
+    if (own && draft.review?.status === 'changes-requested') description = draft.review.note
 
     items.push({
       id: draftNotificationId(draft, project),
       category: canReview ? 'reviews' : 'drafts',
-      label: conflict ? 'Resolve conflict' : canReview ? 'To review' : 'My draft',
+      label: own && draft.review?.status === 'changes-requested' ? 'Changes requested'
+        : own && draft.review?.status === 'approved' ? 'Approved'
+          : conflict ? 'Resolve conflict' : canReview ? 'To review' : 'My draft',
       title: draft.path.split('/').at(-1),
       description,
       detail: draft.path,

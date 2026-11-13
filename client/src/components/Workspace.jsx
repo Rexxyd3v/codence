@@ -19,6 +19,7 @@ const workspaceLinks = [
     activeIcon: 'task-active',
     mobileIcon: 'task-mobile',
   },
+  { page: 'reviews', label: 'Reviews', icon: 'history', activeIcon: 'history-button' },
   { page: 'ask-ai', label: 'Ask AI', icon: 'spark', activeIcon: 'spark-active' },
 ]
 
@@ -39,6 +40,7 @@ export const pageNames = {
   overview: 'Overview',
   files: 'Files',
   tasks: 'Tasks',
+  reviews: 'Reviews',
   members: 'Members',
   'ask-ai': 'Ask AI',
   'ai-settings': 'AI settings',
@@ -83,6 +85,7 @@ function activePage(page) {
 
 export default function Workspace({
   page,
+  reviewFromInbox,
   project,
   user,
   signOut,
@@ -93,7 +96,8 @@ export default function Workspace({
   refreshNotifications,
   syncStatus,
 }) {
-  const active = activePage(page)
+  const active = reviewFromInbox && ['review-upload', 'conflict'].includes(page)
+    ? 'reviews' : activePage(page)
 
   function navLink(link, mobile = false) {
     const selected = active === link.page
@@ -177,7 +181,7 @@ export default function Workspace({
         </main>
       </div>
       <nav className="mobile-nav" aria-label="Workspace">
-        {[...workspaceLinks.slice(0, 3), settingLinks[0]].map(link => navLink(link, true))}
+        {[...workspaceLinks.slice(0, 4), settingLinks[0]].map(link => navLink(link, true))}
       </nav>
     </div>
   )

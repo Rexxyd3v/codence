@@ -220,8 +220,8 @@
 .review-summary .muted { font-size: 12px; }
 .diff-layout { @apply mt-[22px] grid grid-cols-2 items-start gap-4; }
 .diff-panel { @apply overflow-hidden; }
-.diff-panel header { @apply border-b px-3.5 py-2.5; background: var(--page); border-color: var(--line); }
-.diff-panel header small { @apply mt-0.5; }
+.diff-panel > header { @apply border-b px-3.5 py-2.5; background: var(--page); border-color: var(--line); }
+.diff-panel > header small { @apply mt-0.5; }
 .review-actions { @apply mt-6 flex flex-wrap items-end justify-between gap-4; }
 .ai-review { @apply mt-4 grid gap-2; }
 .ai-review + .diff-layout { @apply mt-4; }
@@ -348,7 +348,7 @@
   .mobile-brand { @apply block; }
   .topbar { @apply min-h-[66px] px-4; background: var(--side); }
   .topbar .brand { font-size: 25px; }
-  .mobile-nav { @apply fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 gap-2 px-4 pt-2.5 pb-[max(10px,env(safe-area-inset-bottom))]; background: var(--surface); }
+  .mobile-nav { @apply fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 gap-1 px-3 pt-2.5 pb-[max(10px,env(safe-area-inset-bottom))]; background: var(--surface); }
   .mobile-nav .nav-link { @apply grid min-h-[54px] content-center justify-items-center gap-0.5 px-1; font-size: 12px; font-weight: 700; }
   .content { @apply px-4 pt-5 pb-26; }
 }
@@ -402,6 +402,6 @@
   .members-table thead, .members-table td:nth-child(2) { display: none; }
   .members-table td { @apply px-0; }
   .members-table td:last-child { @apply text-right; }
-  .published-review.has-code-changes .code-line:not(.added, .removed) { display: none; }
-  .ai-review:has(.ai-review-results) + .published-review.has-code-changes .code-line { display: grid; }
+  .published-review.has-code-changes:not(.show-full-diff) .code-line:not(.added, .removed, .has-line-discussion) { display: none; }
+  .ai-review:has(.ai-review-results) ~ .published-review.has-code-changes .code-line { display: grid; }
 }

@@ -3,6 +3,7 @@ import { fail, field } from './validation.js'
 import { can, effectivePermissions, projectMember, recordAudit } from './permissions.js'
 import { uploadLimits } from '../config/uploadLimits.js'
 import { notificationScope } from './notifications.js'
+import { selectedLines } from '../../../shared/selectedLines.mjs'
 
 const roles = ['Owner', 'Editor', 'Viewer']
 export const statuses = ['To do', 'In progress', 'For review', 'Done']
@@ -23,10 +24,20 @@ export function publicProject(project, identity) {
   const member = projectMember(project, identity)
   const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, _notificationAudit, ...data } = project
   const drafts = data.drafts.filter(draft => canViewDraft(draft, member, identity))
+    .map(draft => typeof draft.content === 'string'
+      ? { ...draft, lineRevision: lineRevision(draft.content, draft.path) }
+      : draft)
   return {
     ...data,
+    files: data.files.map(file => ({
+      ...file,
+      versions: file.versions.map(version => version.comments?.some(comment => comment.anchor?.revision)
+        ? { ...version, lineRevision: lineRevision(version.content, file.path) }
+        : version),
+    })),
     notifications: notificationScope({ ...project, drafts }, identity),
     access: effectivePermissions(member),
+    eligibleReviewerIds: data.members.filter(entry => can(entry, 'files.publish')).map(entry => entry.id),
     members: data.members.map(({ permissions, ...entry }) =>
       member.role === 'Owner' ? { ...entry, permissions } : entry
     ),
@@ -165,7 +176,15 @@ export function saveDraft(project, draft) {
     project.drafts.push(draft)
   } else {
     if (project.drafts[index].authorId !== draft.authorId) fail(404, 'Draft not found.')
-    project.drafts[index] = { ...draft, comments: project.drafts[index].comments || [] }
+    const previous = project.drafts[index]
+    project.drafts[index] = {
+      ...draft,
+      comments: previous.comments || [],
+      ...(draft.reviewerId === undefined && previous.reviewerId ? { reviewerId: previous.reviewerId } : {}),
+      ...(!draft.submissionId && previous.review?.status === 'changes-requested'
+        ? { review: previous.review }
+        : {}),
+    }
   }
 }
 
@@ -248,23 +267,79 @@ export function publishVersion(
   return { published: draft.path }
 }
 
-export function addReviewComment(project, identity, target, body, submitted = false) {
+function lineRevision(content, path) {
+  return createHash('sha256').update(path).update('\0').update(content).digest('hex')
+}
+
+function reviewAccess(project, identity, target, submitted) {
   const member = projectMember(project, identity)
   const author = target.authorId === identity.id && can(member, 'files.draft')
   if (!author && !(submitted && can(member, 'files.publish')))
     fail(403, 'Only the change author and members with review/publish access can comment.')
   if (project.reviewCommentsReady === false)
     fail(503, 'Review comments need a workspace database update. Existing projects and files are still available.')
+}
+
+function reviewAnchor(project, target, path, anchor, isDraft) {
+  if (!anchor || !['before', 'after'].includes(anchor.side) ||
+    !Number.isSafeInteger(anchor.line) || anchor.line < 1 ||
+    (anchor.beforeVersion !== null && !Number.isSafeInteger(anchor.beforeVersion)))
+    fail(400, 'Choose a valid line in the comparison.')
+
+  const versions = project.files.find(file => file.path === path)?.versions || []
+  const before = versions.find(version => version.number === anchor.beforeVersion)
+  if (anchor.beforeVersion !== null && !before)
+    fail(409, 'The comparison changed. Reopen it to comment on a line.')
+  if (anchor.side === 'before' && (!before || (!isDraft && before.number >= target.number)))
+    fail(400, 'Choose a line from an earlier version.')
+  if (!isDraft && before && before.number >= target.number)
+    fail(400, 'Choose an earlier version for the comparison.')
+
+  const revision = isDraft ? lineRevision(target.content, path) : null
+  if (isDraft && (anchor.revision !== revision || anchor.beforeVersion !== (versions[0]?.number ?? null)))
+    fail(409, 'The draft or its comparison changed. Review the latest lines first.')
+  const code = anchor.side === 'before' ? before.content : target.content
+  const excerpt = selectedLines(code, { startLine: anchor.line, endLine: anchor.line })
+  if (!excerpt || !code) fail(400, 'That line is outside the comparison.')
+  return {
+    path,
+    side: anchor.side,
+    line: anchor.line,
+    beforeVersion: anchor.beforeVersion,
+    excerpt: excerpt.content.slice(0, 240),
+    ...(isDraft && anchor.side === 'after' ? { revision } : {}),
+  }
+}
+
+export function addReviewComment(project, identity, target, body, { submitted = false, isDraft = false } = {}) {
+  reviewAccess(project, identity, target, submitted)
   const content = field(body?.content, 'Comment', 2000)
   target.comments ||= []
   if (target.comments.length >= 200) fail(409, 'This change has reached its 200-comment limit.')
+  const path = target.path || body.path || ''
+  const threadId = body.threadId === undefined ? null : field(body.threadId, 'Thread ID', 64)
+  if (threadId && !target.comments.some(comment => comment.id === threadId && comment.anchor))
+    fail(404, 'Review thread not found.')
+  if (threadId && body.anchor !== undefined) fail(400, 'Reply to one review thread at a time.')
   const comment = {
     id: randomUUID(), authorId: identity.id, author: identity.name,
     content, date: new Date().toISOString(),
+    ...(threadId ? { threadId } : {}),
+    ...(body.anchor === undefined ? {} : { anchor: reviewAnchor(project, target, path, body.anchor, isDraft) }),
   }
   target.comments.push(comment)
-  recordAudit(project, identity, 'reviews.comment', target.path || body.path || '', { commentId: comment.id })
+  recordAudit(project, identity, 'reviews.comment', path, { commentId: comment.id })
   return { commentId: comment.id }
+}
+
+export function resolveReviewThread(project, identity, target, body, submitted) {
+  reviewAccess(project, identity, target, submitted)
+  const thread = target.comments?.find(comment => comment.id === body.threadId && comment.anchor)
+  if (!thread) fail(404, 'Review thread not found.')
+  if (typeof body.resolved !== 'boolean') fail(400, 'Choose whether to resolve or reopen the thread.')
+  if (body.resolved) thread.resolved = true
+  else delete thread.resolved
+  recordAudit(project, identity, body.resolved ? 'reviews.resolve' : 'reviews.reopen', target.path || body.path, { threadId: thread.id })
 }
 
 export function checkProjectSize(project) {

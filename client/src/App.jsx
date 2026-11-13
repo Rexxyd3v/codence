@@ -13,6 +13,7 @@ import { logout, verifyEmail } from './services/firebase.js'
 import { useAccount } from './hooks/useAccount.js'
 import { recentChats, useChatHistory } from './hooks/useChatHistory.js'
 import { selectedLines } from '../../shared/selectedLines.mjs'
+import { assistantHistory } from '../../shared/assistantHistory.mjs'
 import { useProjectSync } from './hooks/useProjectSync.js'
 import { Account, JoinProject } from './pages/Account.jsx'
 import Settings from './pages/Settings.jsx'
@@ -21,6 +22,7 @@ import { Button, OperationBusy, Spinner } from './components/ui.jsx'
 import EmailAction from './pages/EmailAction.jsx'
 import { readEmailAction } from './data/emailAction.js'
 import ConfirmDialog from './components/ConfirmDialog.jsx'
+import ReviewInbox from './pages/ReviewInbox.jsx'
 
 const emptyProject = {
   id: '',
@@ -456,11 +458,12 @@ function WorkspaceApp() {
     }
   }
 
-  function resumeDraft(draft) {
+  function resumeDraft(draft, reviewInboxView) {
     const savedFile = project.files.find(entry => entry.path === draft.path)
     setPending(null)
     go((savedFile?.versions[0].number ?? null) !== draft.base ? 'conflict' : 'review-upload', {
       draft: draft.id,
+      ...(reviewInboxView ? { from: 'reviews', view: reviewInboxView } : {}),
     })
   }
 
@@ -470,7 +473,7 @@ function WorkspaceApp() {
     return Boolean(result)
   }
 
-  async function postReviewComment(target, content) {
+  async function postReviewComment(target, content, thread = {}) {
     if (target.draft && !drafts.some(entry => entry.id === target.draft.id)) {
       if (!(await saveDraft(target.draft))) return false
     }
@@ -478,10 +481,26 @@ function WorkspaceApp() {
       ? '/drafts/' + encodeURIComponent(target.draft.id) + '/comments'
       : '/files/comments'
     const result = await perform(() => changeProject(endpoint, 'POST', {
-      content, path: target.path, version: target.version,
+      content, path: target.path, version: target.version, ...thread,
     }), 'Posting comment…')
     if (result && target.draft) setPending(null)
     return Boolean(result)
+  }
+
+  async function resolveReviewThread(target, threadId, resolved) {
+    const endpoint = target.draft
+      ? '/drafts/' + encodeURIComponent(target.draft.id) + '/comments'
+      : '/files/comments'
+    return Boolean(await perform(() => changeProject(endpoint, 'PATCH', {
+      path: target.path, version: target.version, threadId, resolved,
+    }), resolved ? 'Resolving thread…' : 'Reopening thread…'))
+  }
+
+  async function decideReview(draft, status, note) {
+    return Boolean(await perform(() => changeProject(
+      '/drafts/' + encodeURIComponent(draft.id) + '/decision', 'POST',
+      { submissionId: draft.submissionId, status, note }
+    ), status === 'approved' ? 'Approving draft…' : 'Requesting changes…'))
   }
 
   async function postTaskComment(id, content) {
@@ -515,7 +534,7 @@ function WorkspaceApp() {
     if (!result) return
     setPending(null)
     if (result.conflict) go('conflict', { draft: result.draftId })
-    else go('overview', { submitted: 'yes' })
+    else go('reviews', { view: 'mine' })
   }
 
   async function publishSubmitted(draft) {
@@ -568,6 +587,8 @@ function WorkspaceApp() {
     const body = wholeProject || !file
       ? { scope: 'project', prompt }
       : { scope: 'file', path: file.path, prompt, ...(selection && { selection }) }
+    const history = assistantHistory(chat?.messages, retryId)
+    if (history.length) body.history = history
 
     async function requestReply() {
       try {
@@ -800,6 +821,7 @@ function WorkspaceApp() {
           project={project}
           user={user}
           postComment={postReviewComment}
+          resolveThread={resolveReviewThread}
           go={go}
           compare={number => go('review', { file: file.path, v: number })}
         />
@@ -812,6 +834,7 @@ function WorkspaceApp() {
           project={project}
           user={user}
           postComment={postReviewComment}
+          resolveThread={resolveReviewThread}
           before={before}
           task={task}
           go={go}
@@ -881,6 +904,12 @@ function WorkspaceApp() {
           submitDraft={submitDraft}
           publishSubmitted={publishSubmitted}
           postComment={postReviewComment}
+          resolveThread={resolveReviewThread}
+          decideReview={decideReview}
+          fromReviewInbox={route.params.get('from') === 'reviews'}
+          reviewInboxView={route.params.get('view')}
+          userId={user.id || user.email}
+          ownDraft={!upload.authorId || upload.authorId === (user.id || user.email)}
           reviewCode={reviewCode}
           readOnly={Boolean(upload.authorId && upload.authorId !== (user.id || user.email))}
           discardDraft={async () => {
@@ -891,6 +920,10 @@ function WorkspaceApp() {
           }}
         />
       )
+      break
+    case 'reviews':
+      screen = <ReviewInbox project={project} user={user} go={go}
+        view={route.params.get('view')} resumeDraft={resumeDraft} />
       break
     case 'published':
       screen = <Published file={file} project={project} go={go} />
@@ -1030,6 +1063,7 @@ function WorkspaceApp() {
     <OperationBusy.Provider value={Boolean(busy)}>
       <Workspace
         page={page}
+        reviewFromInbox={route.params.get('from') === 'reviews'}
         project={project}
         user={user}
         signOut={requestSignOut}

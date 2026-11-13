@@ -14,6 +14,17 @@ import { can, requirePermission } from '../services/permissions.js'
 import { fail, field } from '../services/validation.js'
 import { buildProjectContext, isPrivateSource } from '../services/projectContext.js'
 import { selectedLines } from '../../../shared/selectedLines.mjs'
+import { assistantAnswerLimit, assistantHistoryTurns, assistantQuestionLimit } from '../../../shared/assistantHistory.mjs'
+
+function readHistory(history) {
+  if (history === undefined) return []
+  if (!Array.isArray(history) || history.length > assistantHistoryTurns)
+    fail(400, 'Send up to five previous chat exchanges.')
+  return history.map(turn => ({
+    question: field(turn?.question, 'Previous question', assistantQuestionLimit),
+    answer: field(turn?.answer, 'Previous answer', assistantAnswerLimit),
+  }))
+}
 
 function reviewSources(project, identity, body) {
   const member = requirePermission(project, identity, 'ai.ask')
@@ -171,6 +182,8 @@ export function assistantRoutes(
     const project = await store.get(request.params.id)
     const member = requirePermission(project, identity, 'ai.ask')
     const prompt = field(request.body?.prompt, 'Prompt', 1000)
+    const history = readHistory(request.body?.history)
+    const followUp = history.length ? { history } : {}
     const scope = request.body?.scope ?? 'file'
     const selection = request.body?.selection
     if (!['project', 'file'].includes(scope)) fail(400, 'Choose Whole project or Single file.')
@@ -207,7 +220,7 @@ export function assistantRoutes(
       const user = await store.syncUser(identity)
       const result = await ask(
         user.provider,
-        { prompt, project: context, allowCreate: can(member, 'files.draft') },
+        { prompt, project: context, allowCreate: can(member, 'files.draft'), ...followUp },
         await personalCredentials(user)
       )
       if (result.newFile) return respondWithNewFile(result, context.coverage)
@@ -234,7 +247,7 @@ export function assistantRoutes(
     const result = await ask(
       user.provider,
       {
-        prompt, path, content, allowCreate: !selection && canDraft,
+        prompt, path, content, allowCreate: !selection && canDraft, ...followUp,
         ...(selection && { selection: { startLine: selection.startLine, endLine: selection.endLine, canDraft } }),
       },
       await personalCredentials(user)

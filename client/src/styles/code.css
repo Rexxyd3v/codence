@@ -8,6 +8,17 @@
   --syntax-tag: #ffb4bc;
 }
 
+.badge:is(.badge-added, .badge-removed) {
+  @apply rounded-full border px-2.5;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.badge.badge-added { background: #202e26; border-color: #395445; color: #ace3be; }
+.badge.badge-removed { background: #35262a; border-color: #654048; color: #f4b7c0; }
+:root[data-theme="light"] .badge-added { background: #eaf5ee; border-color: #c5e1cf; color: #24613c; }
+:root[data-theme="light"] .badge-removed { background: #fbefef; border-color: #edcdd1; color: #962f42; }
+
 .code-line:is(.added, .removed) {
   box-shadow: inset 3px 0 0 currentColor;
 }

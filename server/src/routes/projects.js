@@ -2,6 +2,7 @@ import { Router, json } from 'express'
 import { randomBytes, randomUUID } from 'node:crypto'
 import {
   addReviewComment,
+  canViewDraft,
   checkProjectSize,
   createProject,
   draftFields,
@@ -12,6 +13,7 @@ import {
   projectFields,
   publicProject,
   publishVersion,
+  resolveReviewThread,
   saveDraft,
   statuses,
   writeTask,
@@ -241,22 +243,56 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       return { draftId: draft.id }
     })
   )
-  router.post('/projects/:id/drafts/:draft/comments', mutate(null, (project, request) => {
+  function reviewDraft(project, request) {
     const member = projectMember(project, request.identity)
-    const draft = project.drafts.find(entry => entry.id === request.params.draft && (
-      (entry.authorId === request.identity.id && can(member, 'files.draft')) ||
-      (entry.submissionId && can(member, 'files.publish'))
-    ))
+    const draft = project.drafts.find(entry => entry.id === request.params.draft && canViewDraft(entry, member, request.identity))
     if (!draft) fail(404, 'Reviewable draft not found.')
-    return addReviewComment(project, request.identity, draft, request.body, Boolean(draft.submissionId))
-  }))
-  router.post('/projects/:id/files/comments', mutate(null, (project, request) => {
+    return draft
+  }
+
+  function reviewVersion(project, request) {
     projectMember(project, request.identity)
     const path = filePath(request.body?.path)
     const version = project.files.find(file => file.path === path)?.versions
       .find(entry => entry.number === request.body?.version)
     if (!version) fail(404, 'File version not found.')
-    return addReviewComment(project, request.identity, version, request.body, true)
+    return version
+  }
+
+  router.post('/projects/:id/drafts/:draft/comments', mutate(null, (project, request) => {
+    const draft = reviewDraft(project, request)
+    return addReviewComment(project, request.identity, draft, request.body, {
+      submitted: Boolean(draft.submissionId), isDraft: true,
+    })
+  }))
+  router.post('/projects/:id/files/comments', mutate(null, (project, request) =>
+    addReviewComment(project, request.identity, reviewVersion(project, request), request.body, { submitted: true })
+  ))
+  router.patch('/projects/:id/drafts/:draft/comments', mutate(null, (project, request) => {
+    const draft = reviewDraft(project, request)
+    resolveReviewThread(project, request.identity, draft, request.body || {}, Boolean(draft.submissionId))
+  }))
+  router.patch('/projects/:id/files/comments', mutate(null, (project, request) =>
+    resolveReviewThread(project, request.identity, reviewVersion(project, request), request.body, true)
+  ))
+  router.post('/projects/:id/drafts/:draft/decision', mutate('files.publish', (project, request) => {
+    const draft = reviewDraft(project, request)
+    if (!draft.submissionId || draft.submissionId !== request.body?.submissionId)
+      fail(409, 'The submission changed. Open the latest draft.')
+    if (draft.authorId === request.identity.id) fail(403, 'A teammate with review access must decide on this draft.')
+    if (project.reviewCommentsReady === false)
+      fail(503, 'Review decisions need the workspace review-comments database update.')
+    const { status } = request.body
+    if (!['approved', 'changes-requested'].includes(status))
+      fail(400, 'Choose Approve or Request changes.')
+    if (draft.review?.status === 'changes-requested')
+      fail(409, 'Wait for the author to submit an updated draft.')
+    const latest = project.files.find(file => file.path === draft.path)?.versions[0]
+    if ((latest?.number ?? null) !== draft.base && status === 'approved')
+      fail(409, 'The file changed. Request changes so the author can update the draft.')
+    const note = field(request.body.note, 'Review note', 2000, status === 'changes-requested')
+    draft.review = { status, note, reviewerId: request.identity.id, reviewer: request.identity.name, date: new Date().toISOString() }
+    recordAudit(project, request.identity, 'drafts.' + status, draft.path, { draftId: draft.id })
   }))
   router.delete(
     '/projects/:id/drafts/:draft',
@@ -277,6 +313,18 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     '/projects/:id/drafts/submit',
     mutate('files.draft', (project, request) => {
       const draft = draftFields(project, request.body, request.identity)
+      const saved = project.drafts.find(entry => entry.id === draft.id && entry.authorId === draft.authorId)
+      const reviewerId = request.body.reviewerId === undefined
+        ? saved?.reviewerId
+        : field(request.body.reviewerId, 'Reviewer ID', 128, false)
+      if (reviewerId) {
+        const reviewer = project.members.find(entry => entry.id === reviewerId)
+        if (!reviewer || reviewer.id === draft.authorId || !can(reviewer, 'files.publish'))
+          fail(400, 'Choose a teammate with review and publish access.')
+        if (project._reviewCommentColumns?.change_drafts === false)
+          fail(503, 'Reviewer assignments need the workspace review-comments database update.')
+      }
+      if (reviewerId !== undefined) draft.reviewerId = reviewerId
       const latest = project.files.find(file => file.path === draft.path)?.versions[0]
       if ((latest?.number ?? null) !== draft.base) {
         saveDraft(project, draft)
@@ -284,7 +332,10 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       }
       draft.submissionId = randomUUID()
       saveDraft(project, draft)
-      recordAudit(project, request.identity, 'drafts.submit', draft.path, { draftId: draft.id })
+      recordAudit(project, request.identity, 'drafts.submit', draft.path, {
+        draftId: draft.id,
+        ...(reviewerId ? { reviewerId } : {}),
+      })
       return { draftId: draft.id }
     })
   )
@@ -297,6 +348,8 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       if (!draft) fail(404, 'Submitted draft not found.')
       if (draft.submissionId !== request.body?.submissionId)
         fail(409, 'The submission changed. Review the latest draft before publishing.')
+      if (draft.review?.status === 'changes-requested')
+        fail(409, 'The author must submit an updated draft before publishing.')
       const author = project.members.find(member => member.id === draft.authorId)
       if (!author || !can(author, 'files.draft'))
         fail(409, 'The draft author no longer has draft access.')
@@ -308,6 +361,9 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     '/projects/:id/publish',
     mutate('files.publish', (project, request) => {
       requirePermission(project, request.identity, 'files.draft')
+      const saved = project.drafts.find(draft => draft.id === request.body?.id && draft.authorId === request.identity.id)
+      if (saved?.review?.status === 'changes-requested')
+        fail(409, 'Submit the updated draft for review before publishing.')
       return publishVersion(
         project,
         draftFields(project, request.body, request.identity),
@@ -581,6 +637,10 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
             : editorPermissions(request.body.permissions)
           : null
       member.role = role
+      if (!can(member, 'files.publish')) {
+        for (const draft of project.drafts)
+          if (draft.reviewerId === member.id) delete draft.reviewerId
+      }
       if (!can(member, 'files.draft')) {
         for (const draft of project.drafts)
           if (draft.authorId === member.id) draft.submissionId = null
@@ -599,6 +659,8 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       if (member.id === request.identity.id) fail(400, 'Ask another owner to remove your access.')
       project.members = project.members.filter(entry => entry.id !== member.id)
       project.drafts = project.drafts.filter(entry => entry.authorId !== member.id)
+      for (const draft of project.drafts)
+        if (draft.reviewerId === member.id) delete draft.reviewerId
       for (const task of project.tasks)
         if (task.assigneeId === member.id) Object.assign(task, { assigneeId: '', assignee: '' })
       recordAudit(project, request.identity, 'members.remove', member.id, {

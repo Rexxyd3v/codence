@@ -379,6 +379,8 @@ export function AskAI({
                   : !file
                     ? 'No file selected. Questions use project context; new files are saved as drafts for review.'
                     : `Sends this file to ${provider}. Proposed edits are saved as drafts.`}
+              {messages.some(message => message.from === 'assistant' && !message.error) &&
+                ' Follow-ups include up to five recent exchanges from this chat.'}
             </small>
           </footer>
         </section>
