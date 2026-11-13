@@ -8,7 +8,8 @@ import { recordNotificationEvents } from '../src/services/notifications.js'
 async function fixture(t, mailOptions) {
   const mail = mockInvitationMail(t, mailOptions)
   const identity = id => ({
-    id, name: id, email: ['mira', 'google-only'].includes(id) ? id + '@gmail.com' : id + '@example.com',
+    id, name: id, email: id === 'different-uid' ? 'recipient@example.com' :
+      ['mira', 'google-only'].includes(id) ? id + '@gmail.com' : id + '@example.com',
     emailVerified: id !== 'unverified',
   })
   const registered = ['owner', 'editor', 'recipient', 'unverified'].map(id => ({
@@ -156,15 +157,29 @@ test('only the invited account can accept the token delivered by email', async t
   const created = await api.invite('owner', { email: 'recipient@example.com', role: 'Editor', permissions: ['files.draft'] })
   assert.match(created.token, /^[a-f0-9]{64}$/)
   assert.equal(api.project().invites[0].hash, hashInvite(created.token))
+  assert.equal(api.project().invites[0].recipientId, 'recipient')
   assert(!JSON.stringify(api.project()).includes(created.token))
   assert.equal(created.project.invites[0].hash, undefined)
+  assert.equal(created.project.invites[0].recipientId, undefined)
   assert.equal(api.project().members.length, 2)
   await api.request('wrong-account', '/join', { token: created.token }, 404)
+  await api.request('different-uid', '/join', { token: created.token }, 404)
+  await api.request('different-uid', '/invites/preview', { token: created.token }, 404)
   await api.request('unverified', '/join', { token: created.token }, 404)
   const joined = await api.request('recipient', '/join', { token: created.token })
   assert.equal(joined.members.find(member => member.id === 'recipient').role, 'Editor')
   assert.deepEqual(joined.access, ['files.draft'])
   await api.request('recipient', '/join', { token: created.token }, 404)
+})
+
+test('an older email-only invitation requires verified email', async t => {
+  const api = await fixture(t)
+  const created = await api.invite('owner', { email: 'unverified@example.com', role: 'Viewer' })
+  delete api.project().invites[0].recipientId
+  await api.request('unverified', '/join', { token: created.token }, 404)
+  const verified = await api.invite('owner', { email: 'recipient@example.com', role: 'Viewer' })
+  delete api.project().invites.find(entry => entry.email === 'recipient@example.com').recipientId
+  await api.request('recipient', '/join', { token: verified.token })
 })
 
 test('the invited signed-in account can accept immediately without email verification', async t => {

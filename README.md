@@ -42,7 +42,7 @@ VITE_* settings are public and included in the frontend build. Restart Vite or r
 | Setting | Purpose |
 |---|---|
 | PORT, HOST | Defaults: 3001 and 127.0.0.1; use HOST=0.0.0.0 on a hosting service |
-| TRUST_PROXY_HOPS | Defaults to 0; set only for a known trusted reverse proxy configuration |
+| TRUST_PROXY_HOPS | Defaults to 0 outside Vercel. Set only for a known trusted reverse proxy configuration. Vercel uses one trusted proxy hop. |
 | MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD | Active database connection; TiDB uses port 4000 and database codence |
 | MYSQL_TLS | true for the hosted database |
 | MYSQL_CA_FILE | certs/isrgrootx1.pem for the bundled TiDB CA; relative paths always resolve from server/, including on Vercel |
@@ -62,7 +62,7 @@ Restart the API after changing server/.env. The CA certificate is public; databa
 
 The active local configuration uses TiDB. The completed transfer preserved project IDs, users, files, versions, tasks, discussions, invitations, and encrypted provider settings.
 
-- [schema.sql](server/src/db/schema.sql) contains all 15 tables through migration 011 for a new, empty database. It creates tables without importing existing projects.
+- [schema.sql](server/src/db/schema.sql) contains all 16 tables through migration 012 for a new, empty database. It creates tables without importing existing projects. For an existing database, apply [012_auth_rate_limits.sql](server/src/db/migrations/012_auth_rate_limits.sql) before deploying this version so username sign-in, registration, and reset can use the shared limits.
 - [migrations/](server/src/db/migrations/) and the migration runner support database upgrades. Back up first and review each upgrade for the target database before applying it. The schema and migration files are not executed by starting the app.
 - For an approved schema upgrade, use npm run db:migrate. Do not run an initial schema import against the already populated database.
 - TiDB can allocate auto-generated IDs in blocks, so IDs may have gaps. Existing IDs remain unchanged.
@@ -70,8 +70,8 @@ The active local configuration uses TiDB. The completed transfer preserved proje
 
 ## Workspace behavior
 
-- Owners manage projects, invitations, members, and Editor permissions. Viewers read published content; Editors receive specific task, file, publishing, deletion, and AI permissions.
-- Project owners can search for teammates by username or email as they type. A full email can also find an account in Firebase before its Codence profile is created. Send invitation emails an Accept invitation button using the same Gmail sender as password reset. The form confirms sending after Gmail accepts the message or shows an error so the owner can retry. The link in the email expires after seven days, can be used once, and requires sign-in with the invited email.
+- Owners manage projects, invitations, members, and Editor permissions. Viewers read published content. Editors without explicit permissions can update assigned tasks and create drafts. Owners can grant further access in Members.
+- Project owners can search for teammates by username or email. A full email can also find a Firebase account before its Codence profile is created. The invitation uses the same Gmail sender as password reset. It expires after seven days and can be used once by the selected Firebase account with the invited email. Invitations sent before this change require the invited email to be verified.
 - Public invitation links require a deployed frontend and an accessible API using the same database. A localhost address works only on the same computer.
 - Files support text uploads, folders, version history, drafts, comparisons, and restores. Uploads allow up to 250 files or 10 MB per batch, with a 1 MB per-file limit. Generated folders and private credential files are skipped.
 - Conflicting updates stay in drafts for review. Publishing checks the current version within a database transaction.
@@ -79,8 +79,8 @@ The active local configuration uses TiDB. The completed transfer preserved proje
 - Ask AI works without an uploaded file and can propose a new file or edits for review. Proposals require explicit publishing and cannot overwrite an existing path as a new file.
 - Personal Claude/OpenAI keys are encrypted on the server. Connecting a key validates model access; generating responses also requires available provider credits.
 - Non-Google accounts can upload a profile photo in Profile. Google accounts use their Google profile photo.
-- Password reset validates the email against registered Codence and Firebase accounts and requires an existing password sign-in provider. Google-only accounts see “This account uses Google. Continue with Google to sign in.” without generating a code or sending an email. Accounts linked to both Google and password can still reset their Codence password. For eligible accounts, Firebase Admin generates a one-time code and Gmail SMTP sends a Codence email. Its button opens the dark Codence reset page directly at PASSWORD_RESET_APP_URL. This does not require changing Firebase's email template Action URL. The page verifies the code before asking for a new password and requires matching passwords. The code and password are never returned by the public reset-request endpoint.
-- The green sent confirmation appears only after Gmail accepts the recipient; invalid/unregistered emails, missing sender configuration, and delivery failures show red feedback. Actual inbox delivery still depends on Gmail and the recipient's spam filtering. The endpoint is rate limited. Existing emails keep their old destination, so request a new email after deploying this flow. Firebase's separate verification/restoration emails retain their configured action URL; the Codence page can also handle those actions if configured later.
+- Password reset gives the same acknowledgement for any valid email address. It checks account eligibility and sends email in the background. Firebase Admin generates a one-time code for eligible password accounts, and Gmail SMTP sends a link to the Codence reset page at PASSWORD_RESET_APP_URL. The page verifies the code before accepting the new password. Delivery failures are recorded by status in server logs.
+- Codence shares authentication attempt limits across server instances using MySQL. Password reset limits mail attempts per email address, and username sign-in limits attempts per username. Direct Firebase email and Google sign-in use Firebase's controls.
 - Notifications belong to the current account, project, and membership. Accepting an invitation starts without historical alerts; updates notify members present when they occurred. Removing and re-inviting someone starts a new notification boundary. Project history stays available through the normal project views. The existing project_audit table stores notification recipients and membership boundaries, so no schema migration is needed. Older invitations use known activity timestamps; undated historical task/draft alerts are withheld until another change occurs.
 
 ## Checks

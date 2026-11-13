@@ -1,13 +1,13 @@
 import { Router } from 'express'
 import axios from 'axios'
-import { randomUUID } from 'node:crypto'
-import { rateLimit } from 'express-rate-limit'
+import { createHash, randomUUID } from 'node:crypto'
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import { emailAddress, fail, field, usernameValue } from '../services/validation.js'
 import { firebaseAdmin } from '../config/firebase.js'
 import { profilePhoto } from '../services/profilePhoto.js'
 import { sendPasswordReset } from '../services/passwordReset.js'
 
-export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmin } = {}) {
+export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmin, defer } = {}) {
   const router = Router()
   const limit = rateLimit({
     windowMs: 60_000,
@@ -15,13 +15,30 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     message: { error: 'Too many attempts. Try again in a minute.' },
   })
 
-  router.post('/auth/password-reset', limit, async (request, response) => {
+  function authAttempt(scope, identifier, windowSeconds, max) {
+    const key = createHash('sha256').update(JSON.stringify([scope, identifier])).digest('hex')
+    return store.allowAuthAttempt(key, windowSeconds, max)
+  }
+
+  async function sharedLimit(request, response, next) {
+    if (!await authAttempt('ip', ipKeyGenerator(request.ip), 60, 15))
+      fail(429, 'Too many attempts. Try again in a minute.')
+    next()
+  }
+
+  router.post('/auth/password-reset', limit, sharedLimit, async (request, response) => {
     const email = emailAddress(request.body?.email)
-    await sendPasswordReset(store, firebaseAuth, email)
-    response.json({ sent: true })
+    const allowed = await authAttempt('reset-email', email, 900, 3)
+    if (allowed) {
+      const delivery = sendPasswordReset(store, firebaseAuth, email).catch(error => {
+        console.error('Password reset delivery failed:', error.status || 500)
+      })
+      defer(delivery)
+    }
+    response.status(202).json({ requested: true })
   })
 
-  router.post('/auth/register', limit, async (request, response) => {
+  router.post('/auth/register', limit, sharedLimit, async (request, response) => {
     const body = request.body || {}
     const email = emailAddress(body.email)
     const username = usernameValue(body.username)
@@ -52,13 +69,16 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     response.status(201).json({ created: true })
   })
 
-  router.post('/auth/username', limit, async (request, response) => {
+  router.post('/auth/username', limit, sharedLimit, async (request, response) => {
     const { username, password } = request.body || {}
     const key = process.env.FIREBASE_WEB_API_KEY
     if (!key) fail(503, 'Set FIREBASE_WEB_API_KEY in server/.env to enable username sign-in.')
     if (typeof password !== 'string' || !password.length || password.length > 128)
       fail(400, 'Enter your password.')
-    const profile = await store.byUsername(usernameValue(username))
+    const identifier = usernameValue(username)
+    if (!await authAttempt('username', identifier, 300, 10))
+      fail(429, 'Too many sign-in attempts. Try again later.')
+    const profile = await store.byUsername(identifier)
     if (!profile) fail(401, 'Incorrect username or password.')
     const service = firebaseAdmin()
     const account = await service.getUser(profile.id)

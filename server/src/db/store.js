@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import { database } from './connection.js'
 import { fail } from '../services/validation.js'
 import { decryptAiKey, encryptAiKey } from '../services/aiKeys.js'
@@ -34,6 +35,30 @@ async function projectDatabaseReady() {
 }
 
 export const store = {
+  async allowAuthAttempt(key, windowSeconds, max) {
+    const pool = database()
+    const expiresAt = Math.floor(Date.now() / 1000 / windowSeconds) * windowSeconds + windowSeconds
+    try {
+      const allowed = await inTransaction(pool, async connection => {
+        await connection.execute(`
+          INSERT INTO auth_rate_limits (rate_key, expires_at, hits) VALUES (?, ?, 1)
+          ON DUPLICATE KEY UPDATE hits = LEAST(hits + 1, ?)
+        `, [key, expiresAt, max + 1])
+        const [[row]] = await connection.execute(
+          'SELECT hits FROM auth_rate_limits WHERE rate_key = ? AND expires_at = ?', [key, expiresAt]
+        )
+        return row.hits <= max
+      })
+      if (randomInt(50) === 0) {
+        await pool.execute('DELETE FROM auth_rate_limits WHERE expires_at < ? ORDER BY expires_at LIMIT 500', [Math.floor(Date.now() / 1000) - 60])
+          .catch(() => console.error('Could not clear expired authentication rate limits.'))
+      }
+      return allowed
+    } catch (error) {
+      if (error.code === 'ER_NO_SUCH_TABLE') fail(503, 'Sign-in is temporarily unavailable.')
+      throw error
+    }
+  },
   async user(id) {
     const [rows] = await database().execute(
       `

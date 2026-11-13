@@ -20,7 +20,7 @@ export function projectMember(project, identity) {
 
 export function effectivePermissions(member) {
   if (member.role === 'Owner') return permissions
-  if (member.role === 'Editor') return member.permissions ?? permissions
+  if (member.role === 'Editor') return member.permissions ?? defaultEditorPermissions
   return []
 }
 

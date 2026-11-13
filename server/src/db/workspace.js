@@ -147,6 +147,7 @@ export async function loadProject(connection, row, summary = false) {
       `
         SELECT i.id, i.token_hash AS hash, i.email, i.role, i.expires_at AS expiresAt, i.accepted, i.permissions,
           a.actor_id AS inviterId,
+          JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.recipientId')) AS recipientId,
           COALESCE(u.name, JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.inviterName'))) AS inviterName,
           u.photo_url AS inviterPhotoURL
         FROM project_invites i

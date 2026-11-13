@@ -32,12 +32,7 @@ export default function Auth({ page }) {
       await work()
     } catch (error) {
       setError(authMessage(error))
-      if (resetting) setErrorTitle(
-        error.data?.code === 'GOOGLE_SIGN_IN_REQUIRED' ? 'Use Google sign-in'
-          : error.data?.code === 'PASSWORD_SIGN_IN_REQUIRED' ? 'Use your connected sign-in method'
-            : error.status === 404 ? 'Account not found'
-              : error.status === 400 ? 'Invalid email address' : 'Reset link not sent'
-      )
+      if (resetting) setErrorTitle(error.status === 400 ? 'Invalid email address' : 'Could not request a reset')
     } finally {
       setBusy('')
     }
@@ -52,7 +47,7 @@ export default function Auth({ page }) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
           throw Object.assign(new Error('Enter a valid email address.'), { status: 400 })
         await resetPassword(email)
-        setNotice(`Check ${email} for your reset link. If it’s not in your inbox, check Spam.`)
+        setNotice('If this email has a Codence password, check your inbox or spam folder for a reset link. For Google accounts, use Continue with Google.')
       } else if (creating) {
         await register({ ...fields, email: fields.email.trim() })
       } else {
@@ -86,7 +81,7 @@ export default function Auth({ page }) {
               {creating
                 ? 'Set up your profile to join a project.'
                 : resetting
-                  ? 'We’ll send a reset link to your email.'
+                  ? 'Enter the email address you use for Codence.'
                   : 'Open your team’s code, changes, and tasks.'}
             </p>
           </div>
@@ -197,7 +192,7 @@ export default function Auth({ page }) {
             </p>
           )}
           {notice && (
-            <AuthFeedback title="Reset link sent">{notice}</AuthFeedback>
+            <AuthFeedback title="Reset requested">{notice}</AuthFeedback>
           )}
           <p className="auth-switch">
             {signingIn ? (

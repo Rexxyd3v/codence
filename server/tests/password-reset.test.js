@@ -28,11 +28,21 @@ async function fixture(t, options = {}) {
     } }
   })
   const generated = []
+  const pending = []
+  const attempts = new Map()
   let lookups = 0
-  const store = { byEmail: async email => {
-    lookups++
-    return email === 'member@example.com' ? { id: 'member-id', email } : undefined
-  } }
+  const store = {
+    async allowAuthAttempt(key, _windowSeconds, max) {
+      const count = (attempts.get(key) || 0) + 1
+      attempts.set(key, count)
+      return count <= max
+    },
+    async byEmail(email) {
+      lookups++
+      await options.lookupGate
+      return email === 'member@example.com' ? { id: 'member-id', email } : undefined
+    },
+  }
   const firebaseAuth = () => ({
     getUserByEmail: async () => {
       if (options.firebaseMissing) throw Object.assign(new Error('Missing'), { code: 'auth/user-not-found' })
@@ -47,23 +57,33 @@ async function fixture(t, options = {}) {
       return options.link ?? 'https://project.firebaseapp.com/__/auth/action?mode=resetPassword&oobCode=one-time-test-code&apiKey=private-test-key&continueUrl=https://untrusted.example'
     },
   })
-  const server = await new Promise(resolve => {
-    const listener = createApp({ store, firebaseAuth }).listen(0, '127.0.0.1', () => resolve(listener))
-  })
-  t.after(() => new Promise(resolve => server.close(resolve)))
-  return { calls, generated, transports, lookups: () => lookups, request: async email => {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/password-reset`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-Host': 'untrusted.example' }, body: JSON.stringify({ email, returnUrl: 'https://untrusted.example' }),
+  async function listen() {
+    const server = await new Promise(resolve => {
+      const listener = createApp({ store, firebaseAuth, defer: work => pending.push(work) })
+        .listen(0, '127.0.0.1', () => resolve(listener))
     })
-    return { status: response.status, data: await response.json() }
-  } }
+    t.after(() => new Promise(resolve => server.close(resolve)))
+    return async (email, waitForDelivery = true) => {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/password-reset`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-Host': 'untrusted.example' },
+        body: JSON.stringify({ email, returnUrl: 'https://untrusted.example' }),
+        signal: AbortSignal.timeout(5000),
+      })
+      const result = { status: response.status, data: await response.json() }
+      if (waitForDelivery) await Promise.all(pending)
+      return result
+    }
+  }
+  return { calls, generated, transports, lookups: () => lookups,
+    flush: () => Promise.all(pending), request: await listen(), listen }
 }
+
+const accepted = { status: 202, data: { requested: true } }
 
 test('registered emails get a Gmail message linking directly to the Codence reset page', async t => {
   const api = await fixture(t)
   const result = await api.request(' MEMBER@EXAMPLE.COM ')
-  assert.equal(result.status, 200)
-  assert.deepEqual(result.data, { sent: true })
+  assert.deepEqual(result, accepted)
   assert.equal(api.calls.length, 1)
   assert.deepEqual(api.generated, ['member@example.com'])
   const message = api.calls[0]
@@ -84,28 +104,23 @@ test('registered emails get a Gmail message linking directly to the Codence rese
   assert.equal(api.transports[0].disableUrlAccess, true)
 })
 
-test('invalid and unregistered emails are rejected without sending any email', async t => {
+test('invalid emails are rejected and unknown emails get the same response as eligible accounts', async t => {
   const api = await fixture(t)
   assert.equal((await api.request('invalid')).status, 400)
   assert.equal(api.lookups(), 0)
   const missing = await api.request('unknown@example.com')
-  assert.equal(missing.status, 404)
-  assert.match(missing.data.error, /No Codence account/)
+  assert.deepEqual(missing, accepted)
   assert.equal(api.calls.length, 0)
   assert.equal(api.generated.length, 0)
 })
 
-test('Google-only accounts are directed to Google sign-in before a reset code or email is created', async t => {
+test('Google-only accounts receive the generic response without a reset code or email', async t => {
   const api = await fixture(t, {
     providers: ['google.com'],
     env: { GMAIL_USER: undefined, GMAIL_APP_PASSWORD: undefined, PASSWORD_RESET_APP_URL: undefined },
   })
   const result = await api.request('member@example.com')
-  assert.equal(result.status, 409)
-  assert.deepEqual(result.data, {
-    error: 'This account uses Google. Continue with Google to sign in.',
-    code: 'GOOGLE_SIGN_IN_REQUIRED',
-  })
+  assert.deepEqual(result, accepted)
   assert.equal(api.generated.length, 0)
   assert.equal(api.transports.length, 0)
   assert.equal(api.calls.length, 0)
@@ -113,7 +128,7 @@ test('Google-only accounts are directed to Google sign-in before a reset code or
 
 test('accounts linked to both password and Google can still reset their Codence password', async t => {
   const api = await fixture(t, { providers: ['google.com', 'password'] })
-  assert.equal((await api.request('member@example.com')).status, 200)
+  assert.deepEqual(await api.request('member@example.com'), accepted)
   assert.equal(api.generated.length, 1)
   assert.equal(api.calls.length, 1)
 })
@@ -123,9 +138,7 @@ test('other providers and accounts without a password provider cannot create a p
     await t.test(JSON.stringify(providers), async t => {
       const api = await fixture(t, { providers })
       const result = await api.request('member@example.com')
-      assert.equal(result.status, 409)
-      assert.equal(result.data.code, 'PASSWORD_SIGN_IN_REQUIRED')
-      assert.match(result.data.error, /connected provider/)
+      assert.deepEqual(result, accepted)
       assert.equal(api.generated.length, 0)
       assert.equal(api.transports.length, 0)
       assert.equal(api.calls.length, 0)
@@ -133,18 +146,18 @@ test('other providers and accounts without a password provider cannot create a p
   }
 })
 
-test('missing Firebase accounts, disabled users, and project mismatches cannot report success', async t => {
-  for (const [options, status] of [[{ firebaseMissing: true }, 404], [{ disabled: true }, 403], [{ wrongProject: true }, 503]]) {
+test('missing Firebase accounts, disabled users, and UID mismatches do not send email', async t => {
+  for (const options of [{ firebaseMissing: true }, { disabled: true }, { wrongProject: true }]) {
     await t.test(JSON.stringify(options), async t => {
       const api = await fixture(t, options)
-      assert.equal((await api.request('member@example.com')).status, status)
+      assert.deepEqual(await api.request('member@example.com'), accepted)
       assert.equal(api.calls.length, 0)
       assert.equal(api.generated.length, 0)
     })
   }
 })
 
-test('Firebase and Gmail failures cannot produce a green sent confirmation or leak private details', async t => {
+test('Firebase and Gmail failures are not disclosed in the public reset response', async t => {
   for (const [options, status] of [
     [{ networkError: true }, 502],
     [{ generationError: 'auth/user-not-found' }, 404],
@@ -156,8 +169,7 @@ test('Firebase and Gmail failures cannot produce a green sent confirmation or le
     await t.test(String(status) + JSON.stringify(options), async t => {
       const api = await fixture(t, options)
       const result = await api.request('member@example.com')
-      assert.equal(result.status, status)
-      assert.equal(result.data.sent, undefined)
+      assert.deepEqual(result, accepted)
       assert(!JSON.stringify(result.data).includes('Private'))
       assert(!JSON.stringify(result.data).includes('one-time-test-code'))
     })
@@ -177,7 +189,7 @@ test('missing or unsafe mail configuration fails before generating or emailing a
   ]) {
     await t.test(JSON.stringify(env), async t => {
       const api = await fixture(t, { env })
-      assert.equal((await api.request('member@example.com')).status, 503)
+      assert.deepEqual(await api.request('member@example.com'), accepted)
       assert.equal(api.calls.length, 0)
       assert.equal(api.generated.length, 0)
     })
@@ -188,7 +200,7 @@ test('malformed generated links are never emailed', async t => {
   for (const link of ['invalid', 'https://project.firebaseapp.com/?mode=verifyEmail&oobCode=wrong-action', 'https://project.firebaseapp.com/?mode=resetPassword']) {
     await t.test(link, async t => {
       const api = await fixture(t, { link })
-      assert.equal((await api.request('member@example.com')).status, 502)
+      assert.deepEqual(await api.request('member@example.com'), accepted)
       assert.equal(api.calls.length, 0)
     })
   }
@@ -196,13 +208,25 @@ test('malformed generated links are never emailed', async t => {
 
 test('local development can explicitly send links to the local Codence reset page', async t => {
   const api = await fixture(t, { env: { PASSWORD_RESET_APP_URL: 'http://localhost:5173' } })
-  assert.equal((await api.request('member@example.com')).status, 200)
+  assert.deepEqual(await api.request('member@example.com'), accepted)
   assert.match(api.calls[0].text, /http:\/\/localhost:5173\/\?mode=resetPassword&oobCode=/)
 })
 
 test('password reset requests are rate limited', async t => {
   const api = await fixture(t)
-  for (let n = 0; n < 15; n++) assert.equal((await api.request('member@example.com')).status, 200)
-  assert.equal((await api.request('member@example.com')).status, 429)
-  assert.equal(api.calls.length, 15)
+  const anotherInstance = await api.listen()
+  for (let n = 0; n < 15; n++) assert.deepEqual(await api.request('member@example.com'), accepted)
+  assert.equal((await anotherInstance('member@example.com')).status, 429)
+  assert.equal(api.calls.length, 3)
+})
+
+test('the reset response is independent of account lookup and delivery time', async t => {
+  const { promise, resolve } = Promise.withResolvers()
+  const api = await fixture(t, { lookupGate: promise })
+  t.after(resolve)
+  assert.deepEqual(await api.request('member@example.com', false), accepted)
+  assert.equal(api.calls.length, 0)
+  resolve()
+  await api.flush()
+  assert.equal(api.calls.length, 1)
 })

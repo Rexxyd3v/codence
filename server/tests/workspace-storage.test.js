@@ -23,7 +23,7 @@ test('relational rows reconstruct ordered versions and project membership', asyn
       if (sql.includes('FROM task_file_links')) return [[{ taskId: 'SP-01', path: 'src/app.js' }]]
       if (sql.includes('FROM project_invites')) return [[{
         id: 'invite-1', hash: 'token-hash', email: 'recipient@example.com', role: 'Viewer', accepted: 0,
-        inviterId: 'alice', inviterName: 'Alice', inviterPhotoURL: 'https://example.com/alice.webp',
+        recipientId: 'recipient', inviterId: 'alice', inviterName: 'Alice', inviterPhotoURL: 'https://example.com/alice.webp',
       }]]
       if (sql.includes('FROM change_drafts')) return [[{
         id: 'draft-1', path: 'src/app.js', comments: JSON.stringify([{ id: 'comment-1', content: 'Please explain this.' }]),
@@ -52,6 +52,7 @@ test('relational rows reconstruct ordered versions and project membership', asyn
   }
   const result = await loadProject(connection, metadata)
   assert.equal(result.members[0].role, 'Owner')
+  assert.equal(result.invites[0].recipientId, 'recipient')
   assert.deepEqual(result.invites[0].inviter, { id: 'alice', name: 'Alice', photoURL: 'https://example.com/alice.webp' })
   assert.equal(result.invites[0].inviterName, undefined)
   assert.equal(result.drafts[0].comments[0].content, 'Please explain this.')

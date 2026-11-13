@@ -30,9 +30,8 @@ const presets = [
 ]
 
 function accessSummary(member) {
-  if (member.permissions == null) return 'Existing access'
   const labels = permissionOptions
-    .filter(([key]) => member.permissions.includes(key))
+    .filter(([key]) => (member.permissions ?? defaultAccess).includes(key))
     .map(([, label]) => label)
   if (!labels.length) return 'Read only'
   return (
@@ -81,9 +80,7 @@ function PermissionFields({ access, setAccess }) {
 function EditAccess({ member, save, close }) {
   const [role, setRole] = useState(member.role)
   const [access, setAccess] = useState(
-    member.role === 'Editor'
-      ? (member.permissions ?? permissionOptions.map(([value]) => value))
-      : defaultAccess
+    member.role === 'Editor' ? (member.permissions ?? defaultAccess) : defaultAccess
   )
   return (
     <form
@@ -95,7 +92,7 @@ function EditAccess({ member, save, close }) {
     >
       <h2>Edit access for {member.name}</h2>
       {member.role === 'Editor' && member.permissions == null && (
-        <p className="muted">Existing access. Saving applies your selected permissions.</p>
+        <p className="muted">This editor uses the default permissions.</p>
       )}
       <label>
         Project role

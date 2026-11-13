@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { mockInvitationMail } from './helpers/invitationMail.js'
 import { createApp } from '../src/app.js'
 import { fail } from '../src/services/validation.js'
-import { effectivePermissions, permissions } from '../src/services/permissions.js'
+import { defaultEditorPermissions, effectivePermissions, permissions } from '../src/services/permissions.js'
 
 test('workspace API enforces roles, preserves conflicts, and reviews AI drafts', async t => {
   const mail = mockInvitationMail(t)
@@ -162,7 +162,7 @@ test('workspace API enforces roles, preserves conflicts, and reviews AI drafts',
   await request('viewer', path, 'GET', undefined, 404)
   await request('viewer', path + '/revision', 'GET', undefined, 404)
 
-  assert.deepEqual(effectivePermissions({ role: 'Editor', permissions: null }), permissions)
+  assert.deepEqual(effectivePermissions({ role: 'Editor', permissions: null }), defaultEditorPermissions)
   await request('owner', path + '/invites', 'POST', {
     email: 'limited@example.com',
     role: 'Editor',

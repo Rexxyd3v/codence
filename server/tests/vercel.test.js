@@ -42,6 +42,9 @@ test('Vercel entry serves API health, requires sign-in, and keeps API errors in 
 
   const health = await fetch(origin + '/api/health')
   assert.equal(health.status, 200)
+  assert.equal(health.headers.get('X-Content-Type-Options'), 'nosniff')
+  assert.equal(health.headers.get('X-Frame-Options'), 'DENY')
+  assert.equal(health.headers.get('Referrer-Policy'), 'strict-origin')
   assert.deepEqual(await health.json(), { status: 'ok', service: 'codence-api' })
 
   const projects = await fetch(origin + '/api/projects')

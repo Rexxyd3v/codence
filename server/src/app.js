@@ -1,5 +1,6 @@
 import express from 'express'
 import { fileURLToPath } from 'node:url'
+import { waitUntil } from '@vercel/functions'
 import healthRoutes from './routes/health.js'
 import { handleError, notFound } from './middleware/errors.js'
 import { verifyFirebaseToken } from './config/firebase.js'
@@ -17,11 +18,20 @@ export function createApp({
   ask,
   validateKey,
   firebaseAuth,
+  defer = waitUntil,
 } = {}) {
   const app = express()
-  const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0)
+  const proxyHops = Number(process.env.VERCEL === '1' ? 1 : process.env.TRUST_PROXY_HOPS || 0)
   if (Number.isSafeInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', proxyHops)
   app.disable('x-powered-by')
+  app.use((request, response, next) => {
+    response.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin',
+    })
+    next()
+  })
   app.use('/api', (request, response, next) => {
     response.set('Cache-Control', 'no-store')
     next()
@@ -35,7 +45,7 @@ export function createApp({
   app.use('/api', projectRoutes(store, authenticate, { firebaseAuth }))
   app.use(express.json({ limit: '2mb' }))
   app.use('/api', healthRoutes)
-  app.use('/api', accountRoutes(store, authenticate, { firebaseAuth }))
+  app.use('/api', accountRoutes(store, authenticate, { firebaseAuth, defer }))
   app.use('/api', assistantRoutes(store, authenticate, ask, validateKey))
   app.use('/api', notFound)
   app.use(express.static(clientBuild))
