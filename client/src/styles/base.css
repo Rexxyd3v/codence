@@ -20,6 +20,8 @@
   --line: #3b3b40;
   --primary: #f2f2f3;
   --on-primary: #181819;
+  --added-bg: #005e24;
+  --added-ink: #38ff87;
   --removed-bg: #852134;
   --removed-ink: #ff536d;
   --error-ink: #ffadb5;
@@ -41,9 +43,9 @@
   --syntax-comment: #526477;
   --syntax-keyword: #8f1ab1;
   --syntax-function: #005cbd;
-  --syntax-string: #426645;
+  --syntax-string: #1b6e22;
   --syntax-number: #a94b00;
-  --syntax-tag: #935063;
+  --syntax-tag: #b52542;
 }
 :root[data-theme="light"] .workspace .icon,
 :root[data-theme="light"] .workspace .brand img,
@@ -73,6 +75,8 @@ small { display: block; font-size: 12px; }
 .avatar { @apply inline-flex size-[34px] shrink-0 items-center justify-center overflow-hidden rounded-full; background: var(--soft); font-size: 12px; font-weight: 700; }
 .avatar img { @apply size-full object-cover; }
 .badge { @apply inline-flex w-fit items-center whitespace-nowrap rounded-md px-2 py-1; background: var(--soft); font-size: 11px; font-weight: 700; }
+.badge-added, .code-line.added { background: var(--added-bg); color: var(--added-ink); }
+.badge-removed, .code-line.removed { background: var(--removed-bg); color: var(--removed-ink); }
 .actions { @apply flex flex-wrap items-center gap-2; }
 .button { @apply inline-flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[9px] border px-3.5 text-center; background: var(--surface); border-color: var(--line); font-size: 13px; font-weight: 700; }
 .button:hover:not(:disabled) { filter: brightness(1.14); }

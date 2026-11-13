@@ -1,37 +1,18 @@
-:root {
+:root,
+.code-line:is(.added, .removed) {
   --syntax-comment: #a3adbf;
   --syntax-keyword: #e6a9fa;
   --syntax-function: #9bc9ff;
-  --syntax-string: #a7c497;
+  --syntax-string: #b9e497;
   --syntax-number: #ffd099;
-  --syntax-tag: #d8a2ad;
-  --diff-added-bg: #1d3027;
-  --diff-added-ink: #98bc9e;
-  --diff-removed-bg: #352529;
-  --diff-removed-ink: #d3a0a7;
-}
-
-:root[data-theme="light"] {
-  --diff-added-bg: #eaf2ed;
-  --diff-added-ink: #42664d;
-  --diff-removed-bg: #f6ebed;
-  --diff-removed-ink: #8a4752;
-}
-
-.badge-added, .code-line.added {
-  background: var(--diff-added-bg);
-  color: var(--diff-added-ink);
-}
-
-.badge-removed, .code-line.removed {
-  background: var(--diff-removed-bg);
-  color: var(--diff-removed-ink);
+  --syntax-tag: #ffb4bc;
 }
 
 .code-line:is(.added, .removed) {
   box-shadow: inset 3px 0 0 currentColor;
 }
-.code-line:is(.added, .removed) code { color: var(--ink); }
+.code-line:is(.added, .removed) code { color: #f2f4f3; }
+.code-line:is(.added, .removed) .line-number { color: #c8cdd0; }
 .code-line:is(.added, .removed) .diff-mark { font-weight: 700; }
 
 .token:is(.comment, .prolog, .doctype) { color: var(--syntax-comment); }
