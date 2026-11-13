@@ -163,17 +163,25 @@
 .file-tab-links { @apply flex flex-wrap items-center gap-3; }
 .file-tab-links button { @apply flex items-center gap-1.5; color: var(--muted); }
 .file-tab-links button:hover { color: var(--ink); }
-.remove-entry-dialog {
-  @apply rounded-xl border p-5 shadow-xl;
+.confirm-dialog {
+  @apply overflow-auto rounded-2xl border p-0 shadow-xl;
   width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
   margin: auto;
   background: var(--surface);
   border-color: var(--line);
   color: var(--ink);
 }
-.remove-entry-dialog::backdrop { background: rgb(0 0 0 / .65); }
-.remove-entry-dialog .button-danger { background: var(--removed-bg); color: var(--removed-ink); border-color: var(--removed-ink); }
-.remove-entry-dialog .file-path { @apply mb-2; overflow-wrap: anywhere; }
+.confirm-dialog::backdrop { background: rgb(0 0 0 / .58); }
+.confirm-dialog-content { @apply flex items-start gap-3.5 p-5; }
+.confirm-dialog-copy { @apply min-w-0; overflow-wrap: anywhere; }
+.confirm-dialog-copy h2 { @apply mb-1.5; }
+.confirm-dialog-copy strong { color: var(--ink); }
+.confirm-dialog-copy .file-path { @apply mb-2; }
+.confirm-dialog-symbol { @apply grid size-9 shrink-0 place-items-center rounded-lg; background: var(--removed-bg); }
+:root[data-theme="light"] .confirm-dialog-symbol .icon { filter: none; }
+.confirm-dialog-actions { @apply border-t px-5 py-3.5; background: var(--page); border-color: var(--line); }
+.confirm-dialog .button-danger { background: var(--removed-bg); color: #fff; border-color: transparent; }
 .file-footer { @apply justify-start border-t; border-color: var(--line); }
 .file-footer small { @apply mt-0.5; }
 .code-block { @apply overflow-x-auto py-3; font: 400 12px/1.9 var(--mono); }
@@ -211,7 +219,6 @@
 .ai-review-tests { @apply list-disc space-y-1 pl-5; }
 .ai-review-error { color: var(--error-ink); }
 .code-line[id^="review-code-"]:focus { outline: 2px solid var(--muted); outline-offset: -2px; }
-.confirmation { @apply mt-3 flex flex-wrap items-center justify-between gap-3; }
 .linked-files { @apply mt-2; }
 .table-wrap { @apply mt-3 overflow-x-auto; }
 .members-table { @apply w-full border-collapse text-left; font-size: 13px; }

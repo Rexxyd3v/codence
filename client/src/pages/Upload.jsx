@@ -7,6 +7,7 @@ import { readTextFile } from '../data/readTextFile.js'
 import { skipFolderFile } from '../data/uploadSelection.js'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
 import AIReview from '../components/AIReview.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
 
 export function TaskSelect({ tasks, value, onChange }) {
   return (
@@ -494,6 +495,7 @@ export function ReviewUpload({
   const [resolved, setResolved] = useState(draft.content)
   const [note, setNote] = useState(draft.note || '')
   const [message, setMessage] = useState('')
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const next = (latest?.number || 0) + 1
 
   return (
@@ -634,12 +636,7 @@ export function ReviewUpload({
           {!readOnly && project.canDraft && (
             <>
               {draftSaved && (
-                <Button
-                  onClick={() => {
-                    if (window.confirm('Discard the saved draft for ' + draft.path + '?'))
-                      return discardDraft()
-                  }}
-                >
+                <Button onClick={() => setConfirmDiscard(true)}>
                   Discard draft
                 </Button>
               )}
@@ -694,6 +691,12 @@ export function ReviewUpload({
         <p className="muted" role="status">
           {message}
         </p>
+      )}
+      {confirmDiscard && draftSaved && !readOnly && project.canDraft && (
+        <ConfirmDialog title="Discard draft?" confirmLabel="Discard draft"
+          confirm={discardDraft} dismiss={() => setConfirmDiscard(false)}>
+          <p>This permanently deletes the saved draft for <strong>{draft.path}</strong>.</p>
+        </ConfirmDialog>
       )}
     </>
   )

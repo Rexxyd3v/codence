@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
 import AIReview from '../components/AIReview.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { compareCode } from '../data/codeDiff.js'
 import { strToU8, zipSync } from 'fflate'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
@@ -523,7 +524,7 @@ export function History({ file, project, user, postComment, go, compare }) {
 }
 
 export function Review({ file, project, user, postComment, before, go, task, openTask, restore, canRestore, reviewCode }) {
-  const [confirm, setConfirm] = useState(false)
+  const [confirmRestore, setConfirmRestore] = useState(false)
   const version = file.versions[0]
   const changes = compareCode(before.content, version.content)
   const hasCodeChanges = changes.some(change => change.added || change.removed)
@@ -612,7 +613,7 @@ export function Review({ file, project, user, postComment, before, go, task, ope
         </div>
         <div className="actions">
           {canRestore && (
-            <Button icon="history-button" onClick={() => setConfirm(!confirm)}>
+            <Button icon="history-button" onClick={() => setConfirmRestore(true)}>
               Restore v{before.number}
             </Button>
           )}
@@ -629,13 +630,11 @@ export function Review({ file, project, user, postComment, before, go, task, ope
         note={version.note} authorId={version.authorId}
         canComment={project.canPublish || (project.canDraft && version.authorId === (user.id || user.email))}
         onPost={content => postComment({ path: file.path, version: version.number }, content)} />
-      {confirm && canRestore && (
-        <div className="panel padded confirmation">
-          <p>Publish the contents of v{before.number} as a new version?</p>
-          <Button kind="primary" onClick={() => restore(before)}>
-            Restore and publish
-          </Button>
-        </div>
+      {confirmRestore && canRestore && (
+        <ConfirmDialog title={`Restore v${before.number}?`} confirmLabel="Restore and publish"
+          confirmKind="primary" confirm={() => restore(before)} dismiss={() => setConfirmRestore(false)}>
+          <p>This publishes the contents of v{before.number} as a new version of <strong>{file.name}</strong>.</p>
+        </ConfirmDialog>
       )}
     </>
   )

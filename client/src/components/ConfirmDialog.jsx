@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button } from './ui.jsx'
+import { Button, Icon } from './ui.jsx'
 
 export default function ConfirmDialog({ title, children, confirmLabel, confirmKind = 'danger', confirm, dismiss }) {
   const dialog = useRef(null)
@@ -35,7 +35,7 @@ export default function ConfirmDialog({ title, children, confirmLabel, confirmKi
   return (
     <dialog
       ref={dialog}
-      className="remove-entry-dialog"
+      className="confirm-dialog"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onCancel={event => {
@@ -43,10 +43,17 @@ export default function ConfirmDialog({ title, children, confirmLabel, confirmKi
         if (!busy) close()
       }}
     >
-      <form className="stack-form" onSubmit={submit}>
-        <h2 id={titleId}>{title}</h2>
-        <div id={descriptionId}>{children}</div>
-        <div className="actions form-actions">
+      <form onSubmit={submit}>
+        <div className="confirm-dialog-content">
+          {confirmKind === 'danger' && (
+            <span className="confirm-dialog-symbol"><Icon name="warning" /></span>
+          )}
+          <div className="confirm-dialog-copy">
+            <h2 id={titleId}>{title}</h2>
+            <div id={descriptionId} className="muted">{children}</div>
+          </div>
+        </div>
+        <div className="actions form-actions confirm-dialog-actions">
           <Button data-cancel="" onClick={close} disabled={busy}>
             Cancel
           </Button>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { inviteSearch } from '../../../shared/inviteSearch.mjs'
 
 const roles = [
@@ -116,6 +117,7 @@ function EditAccess({ member, save, close }) {
 export function Members({ project, go, user, manage }) {
   const [editing, setEditing] = useState(false)
   const [memberId, setMemberId] = useState(null)
+  const [confirmation, setConfirmation] = useState(null)
   const selected = project.members.find(member => member.id === memberId)
   return (
     <div className="members-page">
@@ -176,10 +178,7 @@ export function Members({ project, go, user, manage }) {
                         </Button>
                         <Button
                           kind="compact"
-                          onClick={() => {
-                            if (window.confirm('Remove ' + member.name + ' from this project?'))
-                              return manage.remove(member.id)
-                          }}
+                          onClick={() => setConfirmation({ type: 'member', member })}
                         >
                           Remove
                         </Button>
@@ -215,10 +214,7 @@ export function Members({ project, go, user, manage }) {
                 </span>
                 <Button
                   kind="compact"
-                  onClick={() => {
-                    if (window.confirm('Revoke the invitation for ' + invite.email + '?'))
-                      return manage.revoke(invite.id)
-                  }}
+                  onClick={() => setConfirmation({ type: 'invite', invite })}
                 >
                   Revoke
                 </Button>
@@ -231,12 +227,7 @@ export function Members({ project, go, user, manage }) {
           <h2>Project settings</h2>
           <div className="actions">
             <Button onClick={() => setEditing(!editing)}>Edit project</Button>
-            <Button
-              onClick={() => {
-                if (window.confirm('Delete ' + project.name + ' and all its data?'))
-                  return manage.delete()
-              }}
-            >
+            <Button onClick={() => setConfirmation({ type: 'project' })}>
               Delete project
             </Button>
           </div>
@@ -274,6 +265,24 @@ export function Members({ project, go, user, manage }) {
           </section>
         ))}
       </div>
+      {manage && confirmation?.type === 'project' && (
+        <ConfirmDialog title="Delete project?" confirmLabel="Delete project"
+          confirm={manage.delete} dismiss={() => setConfirmation(null)}>
+          <p>This permanently deletes <strong>{project.name}</strong>, including its files, versions, tasks, and drafts.</p>
+        </ConfirmDialog>
+      )}
+      {manage && confirmation?.type === 'member' && (
+        <ConfirmDialog title="Remove member?" confirmLabel="Remove member"
+          confirm={() => manage.remove(confirmation.member.id)} dismiss={() => setConfirmation(null)}>
+          <p><strong>{confirmation.member.name}</strong> will lose access to <strong>{project.name}</strong>. Their saved drafts in this project will be deleted.</p>
+        </ConfirmDialog>
+      )}
+      {manage && confirmation?.type === 'invite' && (
+        <ConfirmDialog title="Revoke invitation?" confirmLabel="Revoke invitation"
+          confirm={() => manage.revoke(confirmation.invite.id)} dismiss={() => setConfirmation(null)}>
+          <p>The invitation link sent to <strong>{confirmation.invite.email}</strong> will stop working.</p>
+        </ConfirmDialog>
+      )}
     </div>
   )
 }
