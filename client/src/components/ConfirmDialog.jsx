@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Icon } from './ui.jsx'
+import { Button } from './ui.jsx'
 
 export default function ConfirmDialog({ title, children, confirmLabel, confirmKind = 'danger', confirm, dismiss }) {
   const dialog = useRef(null)
@@ -46,7 +46,7 @@ export default function ConfirmDialog({ title, children, confirmLabel, confirmKi
       <form onSubmit={submit}>
         <div className="confirm-dialog-content">
           {confirmKind === 'danger' && (
-            <span className="confirm-dialog-symbol"><Icon name="warning" /></span>
+            <span className="confirm-dialog-symbol" aria-hidden="true" />
           )}
           <div className="confirm-dialog-copy">
             <h2 id={titleId}>{title}</h2>

@@ -164,6 +164,11 @@
 .file-tab-links button { @apply flex items-center gap-1.5; color: var(--muted); }
 .file-tab-links button:hover { color: var(--ink); }
 .confirm-dialog {
+  --confirm-danger-bg: var(--removed-bg);
+  --confirm-symbol-bg: var(--removed-bg);
+  --confirm-symbol-ink: #fff;
+  --confirm-footer: var(--page);
+  --confirm-backdrop: rgb(0 0 0 / .58);
   @apply overflow-auto rounded-2xl border p-0 shadow-xl;
   width: min(28rem, calc(100% - 2rem));
   max-height: calc(100dvh - 2rem);
@@ -172,16 +177,26 @@
   border-color: var(--line);
   color: var(--ink);
 }
-.confirm-dialog::backdrop { background: rgb(0 0 0 / .58); }
+:root[data-theme="light"] .confirm-dialog {
+  --confirm-danger-bg: #b42335;
+  --confirm-symbol-bg: #fce8eb;
+  --confirm-symbol-ink: #a41c30;
+  --confirm-footer: var(--surface);
+  --confirm-backdrop: rgb(21 23 27 / .34);
+  box-shadow: 0 16px 44px rgb(21 23 27 / .18);
+}
+.confirm-dialog::backdrop { background: var(--confirm-backdrop); }
 .confirm-dialog-content { @apply flex items-start gap-3.5 p-5; }
 .confirm-dialog-copy { @apply min-w-0; overflow-wrap: anywhere; }
 .confirm-dialog-copy h2 { @apply mb-1.5; }
 .confirm-dialog-copy strong { color: var(--ink); }
 .confirm-dialog-copy .file-path { @apply mb-2; }
-.confirm-dialog-symbol { @apply grid size-9 shrink-0 place-items-center rounded-lg; background: var(--removed-bg); }
-:root[data-theme="light"] .confirm-dialog-symbol .icon { filter: none; }
-.confirm-dialog-actions { @apply border-t px-5 py-3.5; background: var(--page); border-color: var(--line); }
-.confirm-dialog .button-danger { background: var(--removed-bg); color: #fff; border-color: transparent; }
+.confirm-dialog-symbol { @apply grid size-9 shrink-0 place-items-center rounded-lg; background: var(--confirm-symbol-bg); }
+.confirm-dialog-symbol::before { @apply size-[18px]; content: ''; background: var(--confirm-symbol-ink); mask: url('/assets/warning.svg') center / contain no-repeat; }
+.confirm-dialog-actions { @apply border-t px-5 py-3.5; background: var(--confirm-footer); border-color: var(--line); }
+.confirm-dialog .button-danger { background: var(--confirm-danger-bg); color: #fff; border-color: transparent; }
+:root[data-theme="light"] .confirm-dialog [data-cancel] { background: var(--page); border-color: transparent; }
+:root[data-theme="light"] .confirm-dialog .button:focus-visible { outline-color: var(--muted); outline-offset: 2px; }
 .file-footer { @apply justify-start border-t; border-color: var(--line); }
 .file-footer small { @apply mt-0.5; }
 .code-block { @apply overflow-x-auto py-3; font: 400 12px/1.9 var(--mono); }
