@@ -84,6 +84,21 @@
 .task-form-row { @apply grid grid-cols-2 gap-4; }
 .task-detail-form input, .task-detail-form select, .task-detail-form textarea { @apply w-full; }
 .task-detail-form :disabled { opacity: .7; }
+.task-context { @apply grid min-w-0 gap-3; }
+.task-images { @apply grid min-w-0 gap-2.5 rounded-lg border p-3; border-color: var(--line); background: var(--page); }
+.task-images h3 { font-size: 14px; }
+.task-images p, .task-image-caption { font-size: 12px; }
+.task-image-grid { @apply grid gap-2.5; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+.task-image-grid li { @apply min-w-0 overflow-hidden rounded-lg border; border-color: var(--line); background: var(--surface); }
+.task-image-thumbnail { @apply grid aspect-[16/10] w-full place-items-center p-1; background: var(--soft); }
+.task-image-thumbnail:focus-visible { outline-offset: -3px; }
+.task-image-thumbnail img { @apply h-full w-full object-contain; }
+.task-image-caption { @apply flex items-center justify-between gap-2 px-2 py-1; }
+.task-image-caption span { @apply truncate; }
+.task-image-preview { @apply m-auto max-w-[min(94vw,1200px)] rounded-xl border p-3; background: var(--surface); color: var(--ink); border-color: var(--line); }
+.task-image-preview::backdrop { background: rgb(0 0 0 / .68); }
+.task-image-preview img { @apply mx-auto max-h-[78dvh] rounded-lg object-contain; }
+.task-image-preview .panel-heading { @apply mt-2; overflow-wrap: anywhere; }
 .task-detail-actions { @apply mt-2 flex flex-wrap items-center justify-between gap-3 border-t pt-4; border-color: var(--line); }
 .task-detail-actions > .actions { @apply ml-auto; }
 .task-details-page .task-delete { color: var(--error-ink); }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Avatar, Button, Heading, Icon } from '../components/ui.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import TaskLinkedFiles from '../components/tasks/TaskLinkedFiles.jsx'
+import TaskImages from '../components/tasks/TaskImages.jsx'
 import { TaskIcon, TaskStatus } from '../components/tasks/TaskStatus.jsx'
 import { linkedTaskFiles } from '../data/taskFiles.js'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
@@ -275,18 +276,21 @@ export function TaskForm({
   reviewUpload,
   linkFiles,
   postComment,
+  loadImages,
 }) {
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState(false)
   const [attachments, setAttachments] = useState({ paths: [], upload: null })
   const [readingAttachment, setReadingAttachment] = useState(false)
+  const [images, setImages] = useState({ add: [], remove: [] })
+  const [readingImages, setReadingImages] = useState(false)
   const canManage = project.canManageTasks
   const canUpdateStatus = canManage || (project.canUpdateAssigned && task?.assigneeId === user.id)
 
   function submit(event) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
-    if (!canUpdateStatus) return
+    if (!canUpdateStatus || readingAttachment || readingImages) return
     if (!canManage) return saveTask({ id: task.id, status: fields.get('status') })
     const title = fields.get('title').trim()
     if (!title) {
@@ -295,11 +299,14 @@ export function TaskForm({
     }
     const assignee = fields.get('assignee')
     saveTask({
-      ...task,
+      id: task?.id,
       title,
       description: fields.get('description').trim(),
       status: fields.get('status'),
       assigneeId: assignee,
+      ...(images.add.length || images.remove.length ? {
+        imageChanges: { add: images.add.map(({ name, src }) => ({ name, src })), remove: images.remove },
+      } : {}),
       ...(!task ? { linkedPaths: attachments.paths, upload: attachments.upload } : {}),
     })
   }
@@ -339,17 +346,21 @@ export function TaskForm({
                 maxLength={100}
               />
             </label>
+          </fieldset>
+          <TaskImages task={task} canEdit={canManage} available={project.taskCommentsReady !== false}
+            loadImages={loadImages} changes={images} setChanges={setImages} onReadingChange={setReadingImages}>
             <label>
               Description
               <textarea
                 name="description"
+                disabled={!canManage}
                 defaultValue={task?.description}
                 placeholder="What needs to be done? Add a little context for your team."
                 maxLength={300}
                 rows={4}
               />
             </label>
-          </fieldset>
+          </TaskImages>
           <div className="task-form-row">
             <label>
               Assign to
@@ -401,7 +412,7 @@ export function TaskForm({
                   type="submit"
                   kind="primary"
                   icon={task ? 'check' : 'plus'}
-                  disabled={readingAttachment}
+                  disabled={readingAttachment || readingImages}
                 >
                   {task ? 'Save task' : 'Create task'}
                 </Button>

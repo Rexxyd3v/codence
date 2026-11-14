@@ -77,9 +77,7 @@ function writePermissions(row) {
   return row.permissions == null ? null : JSON.stringify(row.permissions)
 }
 
-function readComments(row) {
-  const value = row.comments
-  const stored = typeof value === 'string' ? JSON.parse(value) : value
+function readComments(row, stored = typeof row.comments === 'string' ? JSON.parse(row.comments) : row.comments) {
   const comments = Array.isArray(stored) ? stored : stored?.comments
   const { comments: _comments, ...rest } = row
   return {
@@ -88,6 +86,17 @@ function readComments(row) {
     ...(stored?.review ? { review: stored.review } : {}),
     ...(typeof stored?.reviewerId === 'string' && stored.reviewerId ? { reviewerId: stored.reviewerId } : {}),
   }
+}
+
+function readTask(row) {
+  const stored = typeof row.comments === 'string' ? JSON.parse(row.comments) : row.comments
+  const task = readComments(row, stored)
+  return Array.isArray(stored?.images) && stored.images.length ? { ...task, images: stored.images } : task
+}
+
+function writeTaskDetails(task) {
+  if (task.images?.length) return JSON.stringify({ comments: task.comments || [], images: task.images })
+  return task.comments?.length ? JSON.stringify(task.comments) : null
 }
 
 function writeDraftReview(draft) {
@@ -137,7 +146,7 @@ export async function loadProject(connection, row, summary = false) {
     revision: row.revision,
     nextTaskNumber: row.next_task_number,
     members: members.map(readPermissions),
-    tasks: taskRows.rows.map(readComments),
+    tasks: taskRows.rows.map(readTask),
     taskCommentsReady: taskRows.available,
     _reviewCommentColumns: { tasks: taskRows.available },
     files: [],
@@ -198,7 +207,7 @@ export async function loadProject(connection, row, summary = false) {
     `,
     id
   )
-  project.drafts = draftRows.rows.map(readComments)
+  project.drafts = draftRows.rows.map(row => readComments(row))
   const files = await select(
     connection,
     'SELECT path FROM files WHERE project_id = ? ORDER BY path',
@@ -287,7 +296,7 @@ const tables = [
         task.description || '',
         task.status,
         task.assigneeId || null,
-        task.comments?.length ? JSON.stringify(task.comments) : null,
+        writeTaskDetails(task),
       ]),
   },
   {

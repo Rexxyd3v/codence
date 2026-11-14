@@ -107,6 +107,14 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     response.json({ revision })
   })
 
+  router.get('/projects/:id/tasks/:task/images', async (request, response) => {
+    const project = await store.get(request.params.id)
+    projectMember(project, request.identity)
+    const task = project.tasks.find(entry => entry.id === request.params.task)
+    if (!task) fail(404, 'Task not found.')
+    response.json({ images: task.images || [] })
+  })
+
   function mutate(access, operation) {
     return async (request, response) => {
       const { project, result } = await store.change(request.params.id, project => {

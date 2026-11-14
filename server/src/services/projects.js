@@ -4,6 +4,7 @@ import { can, effectivePermissions, projectMember, recordAudit } from './permiss
 import { uploadLimits } from '../config/uploadLimits.js'
 import { notificationScope } from './notifications.js'
 import { selectedLines } from '../../../shared/selectedLines.mjs'
+import { updateTaskImages } from './taskImages.js'
 
 const roles = ['Owner', 'Editor', 'Viewer']
 export const statuses = ['To do', 'In progress', 'For review', 'Done']
@@ -29,6 +30,10 @@ export function publicProject(project, identity) {
       : draft)
   return {
     ...data,
+    tasks: data.tasks.map(({ images, ...task }) => ({
+      ...task,
+      ...(images?.length && { imageIds: images.map(image => image.id) }),
+    })),
     files: data.files.map(file => ({
       ...file,
       versions: file.versions.map(version => version.comments?.some(comment => comment.anchor?.revision)
@@ -146,10 +151,13 @@ export function writeTask(project, body, id) {
   if (id) {
     const index = project.tasks.findIndex(entry => entry.id === id)
     if (index < 0) fail(404, 'Task not found.')
-    project.tasks[index] = { ...task, id, comments: project.tasks[index].comments || [] }
+    const previous = project.tasks[index]
+    const images = updateTaskImages(previous.images || [], body.imageChanges, project.taskCommentsReady)
+    project.tasks[index] = { ...task, id, comments: previous.comments || [], ...(images.length && { images }) }
   } else {
     if (project.tasks.length >= 200) fail(409, 'This project has reached its task limit.')
-    project.tasks.push({ ...task, id: 'SP-' + String(project.nextTaskNumber++).padStart(2, '0') })
+    const images = updateTaskImages([], body.imageChanges, project.taskCommentsReady)
+    project.tasks.push({ ...task, id: 'SP-' + String(project.nextTaskNumber++).padStart(2, '0'), ...(images.length && { images }) })
   }
 }
 

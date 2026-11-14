@@ -272,6 +272,10 @@ function WorkspaceApp() {
     return request(path, { ...options, account: session.account })
   }
 
+  const loadTaskImages = useCallback((id, signal) =>
+    request('/projects/' + encodeURIComponent(project.id) + '/tasks/' + encodeURIComponent(id) + '/images',
+      { account: session.account, signal }), [project.id, session.account])
+
   function reviewCode(target, signal) {
     return api('/ai/projects/' + project.id + '/review', {
       method: 'POST', body: target, signal, timeout: 105_000,
@@ -386,7 +390,7 @@ function WorkspaceApp() {
       'Saving task…'
     )
     if (result) {
-      if (!taskData.id && (taskData.linkedPaths?.length || taskData.upload))
+      if (!taskData.id && (taskData.linkedPaths?.length || taskData.upload || taskData.imageChanges?.add.length))
         go('task-details', { task: result.taskId })
       else go('tasks')
     }
@@ -952,7 +956,7 @@ function WorkspaceApp() {
     case 'task-details':
       screen = (
         <TaskForm
-          key={page === 'task-details' ? task.id : 'new-task'}
+          key={project.id + ':' + (page === 'task-details' ? task.id : 'new-task')}
           task={page === 'task-details' ? task : null}
           project={project}
           user={user}
@@ -963,6 +967,7 @@ function WorkspaceApp() {
           reviewUpload={reviewUpload}
           linkFiles={linkFilesToTask}
           postComment={postTaskComment}
+          loadImages={loadTaskImages}
         />
       )
       break
