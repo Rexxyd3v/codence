@@ -47,7 +47,7 @@ export default function Auth({ page }) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
           throw Object.assign(new Error('Enter a valid email address.'), { status: 400 })
         await resetPassword(email)
-        setNotice('If this email has a Codence password, check your inbox or spam folder for a reset link. For Google accounts, use Continue with Google.')
+        setNotice('If this email has a Codence password, a reset link may arrive in your inbox or spam folder.')
       } else if (creating) {
         await register({ ...fields, email: fields.email.trim() })
       } else {
@@ -160,7 +160,7 @@ export default function Auth({ page }) {
             )}
             <Button kind="primary" type="submit" busy={busy === 'form'} disabled={Boolean(busy)}>
               {busy === 'form'
-                ? resetting ? 'Sending reset link…' : 'Please wait…'
+                ? resetting ? 'Requesting reset…' : 'Please wait…'
                 : creating
                   ? 'Create account'
                   : resetting
@@ -168,11 +168,16 @@ export default function Auth({ page }) {
                     : 'Sign in'}
             </Button>
           </form>
-          {signingIn && (
+          {resetting && error && <div id="reset-email-error" className="auth-notice-wrap"><AuthFeedback tone="error" title={errorTitle}>{error}</AuthFeedback></div>}
+          {notice && (
+            <AuthFeedback tone="info" title="Reset request received">{notice}</AuthFeedback>
+          )}
+          {resetting && (
+            <p className="auth-google-hint">Signed up with Google only? Use Continue with Google to sign in.</p>
+          )}
+          {!creating && (
             <>
-              <div className="auth-divider">
-                <span>or</span>
-              </div>
+              {signingIn && <div className="auth-divider"><span>or</span></div>}
               <button
                 type="button"
                 className="google-button"
@@ -185,14 +190,10 @@ export default function Auth({ page }) {
               </button>
             </>
           )}
-          {resetting && error && <div id="reset-email-error" className="auth-notice-wrap"><AuthFeedback tone="error" title={errorTitle}>{error}</AuthFeedback></div>}
           {!resetting && error && (
             <p className="auth-feedback form-error" role="alert">
               {error}
             </p>
-          )}
-          {notice && (
-            <AuthFeedback title="Reset requested">{notice}</AuthFeedback>
           )}
           <p className="auth-switch">
             {signingIn ? (

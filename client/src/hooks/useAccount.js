@@ -24,6 +24,10 @@ export function useAccount() {
       if (auth.currentUser?.uid === current.uid) {
         setProfile({
           ...next,
+          signInMethods: [
+            ...(googleProfile ? ['Google'] : []),
+            ...(current.providerData.some(provider => provider.providerId === 'password') ? ['Email and password'] : []),
+          ],
           googlePhotoURL,
           photoURL: next.photoURL || googlePhotoURL,
         })

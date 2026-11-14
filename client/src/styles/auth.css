@@ -112,6 +112,9 @@
 .auth-notice-success p { color: #bed0c4; }
 .auth-notice-error { color: #ffb3be; border-color: #70414b; background: #25151a; }
 .auth-notice-error p { color: #e2bdc4; }
+.auth-notice-info { color: var(--ink); border-color: var(--line); background: var(--surface); }
+.auth-notice-info p, .auth-google-hint { color: var(--muted); }
+.auth-google-hint { font-size: 13px; line-height: 1.5; text-align: center; }
 .auth-reset-account { width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; text-align: left; background: var(--field); }
 .auth-reset-account span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .auth-reset-account strong { display: block; font-size: 14px; overflow-wrap: anywhere; }

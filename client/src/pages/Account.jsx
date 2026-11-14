@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Avatar, Button, Heading } from '../components/ui.jsx'
+import { Avatar, Badge, Button, Heading } from '../components/ui.jsx'
 import { prepareProfilePhoto } from '../data/profilePhoto.js'
 
 export function Account({ user, updateUsername, updatePhoto, resendVerification, refreshAccount }) {
@@ -78,6 +78,17 @@ export function Account({ user, updateUsername, updatePhoto, resendVerification,
           }}
         >
           <h2>Sign-in details</h2>
+          {user.signInMethods?.length > 0 && (
+            <div className="profile-sign-in-methods">
+              <strong>Sign-in methods</strong>
+              <div className="actions">
+                {user.signInMethods.map(method => <Badge key={method}>{method}</Badge>)}
+              </div>
+              {user.signInMethods.length === 1 && user.signInMethods[0] === 'Google' && (
+                <small className="muted">Use Continue with Google to access Codence. Manage your password in your Google Account.</small>
+              )}
+            </div>
+          )}
           <label>
             Email
             <input value={user.email} readOnly />

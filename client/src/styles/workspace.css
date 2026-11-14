@@ -27,6 +27,8 @@
 .profile-links > * { @apply rounded px-2 py-1 text-left; }
 .profile-links a:hover, .profile-links button:hover { background: var(--soft); }
 .profile-status { margin-top: 14px; }
+.profile-sign-in-methods { @apply grid gap-1.5; }
+.profile-sign-in-methods strong { font-size: 13px; }
 .invitation-fields { border: 0; padding: 0; margin: 0; min-width: 0; --recipient-found: #38ff87; --recipient-error: #ff536d; }
 :root[data-theme="light"] .invitation-fields { --recipient-found: #15803d; --recipient-error: #b91c1c; }
 .invitation-fields input.invite-recipient-input[data-recipient-status="found"] { border-color: var(--recipient-found); outline-color: var(--recipient-found); }
