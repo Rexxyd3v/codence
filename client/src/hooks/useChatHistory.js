@@ -1,11 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const historyPrefix = 'codence-ai-history:'
 
 function loadChats(owner) {
   if (!owner) return {}
   try {
-    const saved = JSON.parse(localStorage.getItem(historyPrefix + owner))
+    return parseChats(localStorage.getItem(historyPrefix + owner))
+  } catch {
+    // The active chat still works if browser storage is unavailable.
+  }
+  return {}
+}
+
+function parseChats(value) {
+  try {
+    const saved = JSON.parse(value)
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
       return Object.fromEntries(Object.entries(saved).filter(([, chat]) =>
         Number.isFinite(chat?.updatedAt) && typeof chat.title === 'string' &&
@@ -13,9 +22,19 @@ function loadChats(owner) {
       ))
     }
   } catch {
-    // The active chat still works if browser storage is unavailable.
+    // Ignore invalid browser storage entries.
   }
   return {}
+}
+
+function chatContext(key) {
+  try {
+    const context = JSON.parse(key)
+    if (Array.isArray(context) && context.length === 4) return context
+  } catch {
+    // Ignore unrecognized chat keys.
+  }
+  return []
 }
 
 function saveChats(owner, chats) {
@@ -51,30 +70,78 @@ function saveChats(owner, chats) {
 
 export function useChatHistory(owner) {
   const [state, setState] = useState(() => ({ owner, chats: loadChats(owner) }))
-  if (state.owner !== owner) setState({ owner, chats: loadChats(owner) })
+  const currentState = useRef(state)
 
   useEffect(() => {
-    if (owner && state.owner === owner) saveChats(owner, state.chats)
-  }, [owner, state])
+    if (currentState.current.owner !== owner) {
+      const next = { owner, chats: loadChats(owner) }
+      currentState.current = next
+      setState(next)
+    }
+    if (!owner) return
+
+    function syncDeletes(event) {
+      if (event.storageArea !== localStorage || (event.key !== historyPrefix + owner && event.key !== null)) return
+      const previous = Object.keys(parseChats(event.oldValue))
+      const saved = loadChats(owner)
+      const current = currentState.current
+      const removed = previous.filter(key => Object.hasOwn(current.chats, key) && !Object.hasOwn(saved, key))
+      if (event.key !== null && !removed.length) return
+      const chats = event.key === null ? {} : { ...current.chats }
+      for (const key of removed) delete chats[key]
+      const next = { owner, chats }
+      currentState.current = next
+      setState(next)
+    }
+
+    window.addEventListener('storage', syncDeletes)
+    return () => window.removeEventListener('storage', syncDeletes)
+  }, [owner])
 
   function setChats(update) {
-    setState(current => current.owner === owner ? { owner, chats: update(current.chats) } : current)
+    const current = currentState.current
+    if (!owner || current.owner !== owner) return
+    const chats = update(current.chats)
+    if (chats === current.chats) return
+    // Save only the chats changed by this action. Other tabs may have deleted older chats.
+    const changed = Object.fromEntries(Object.entries(chats).filter(([key, chat]) => current.chats[key] !== chat))
+    saveChats(owner, changed)
+    const next = { owner, chats }
+    currentState.current = next
+    setState(next)
   }
 
-  return [state.owner === owner ? state.chats : {}, setChats]
+  function deleteChats(projectId, chatKey) {
+    const current = currentState.current
+    if (!owner || current.owner !== owner) return false
+    const keep = ([key]) => chatContext(key)[0] !== projectId || (chatKey != null && key !== chatKey)
+
+    try {
+      const storageKey = historyPrefix + owner
+      const saved = parseChats(localStorage.getItem(storageKey))
+      const remaining = Object.entries(saved).filter(keep)
+      if (remaining.length !== Object.keys(saved).length) {
+        if (remaining.length) localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(remaining)))
+        else localStorage.removeItem(storageKey)
+      }
+    } catch {
+      return false
+    }
+
+    const next = { owner, chats: Object.fromEntries(Object.entries(current.chats).filter(keep)) }
+    currentState.current = next
+    setState(next)
+    return true
+  }
+
+  return [state.owner === owner ? state.chats : {}, setChats, deleteChats]
 }
 
 export function recentChats(chats, project) {
   return Object.entries(chats)
     .flatMap(([key, chat]) => {
-      let context
-      try {
-        context = JSON.parse(key)
-      } catch {
-        return []
-      }
-      if (!Array.isArray(context) || context.length !== 4 || !Array.isArray(chat?.messages)) return []
-      const [projectId, scope, path, thread] = context
+      if (!Array.isArray(chat?.messages)) return []
+      const [projectId, scope, path, thread] = chatContext(key)
       const title = chat.title || chat.messages.find(message => message.from === 'you')?.text
       if (projectId !== project.id || !title) return []
       if (path && !project.files.some(file => file.path === path)) return []
@@ -82,4 +149,8 @@ export function recentChats(chats, project) {
     })
     .sort((left, right) => right.updatedAt - left.updatedAt)
     .slice(0, 20)
+}
+
+export function hasProjectChats(chats, projectId) {
+  return Object.keys(chats).some(key => chatContext(key)[0] === projectId)
 }

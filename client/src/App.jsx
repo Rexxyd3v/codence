@@ -11,7 +11,7 @@ import { useStoredState } from './data/storage.js'
 import { request } from './services/api.js'
 import { logout, verifyEmail } from './services/firebase.js'
 import { useAccount } from './hooks/useAccount.js'
-import { recentChats, useChatHistory } from './hooks/useChatHistory.js'
+import { hasProjectChats, recentChats, useChatHistory } from './hooks/useChatHistory.js'
 import { selectedLines } from '../../shared/selectedLines.mjs'
 import { assistantHistory } from '../../shared/assistantHistory.mjs'
 import { useProjectSync } from './hooks/useProjectSync.js'
@@ -71,7 +71,7 @@ function WorkspaceApp() {
   const [selectedPath, setSelectedPath] = useState('')
   const [pending, setPending] = useState(null)
   const chatOwner = session.account?.uid && 'live:' + session.account.uid
-  const [chats, setChats] = useChatHistory(chatOwner)
+  const [chats, setChats, deleteChats] = useChatHistory(chatOwner)
   const [notice, setNotice] = useState('')
   const [operations, setOperations] = useState([])
   const [confirmSignOut, setConfirmSignOut] = useState(false)
@@ -566,7 +566,7 @@ function WorkspaceApp() {
     if (aiRequest.current) return false
     const questionId = retryId || crypto.randomUUID()
     const controller = new AbortController()
-    const attempt = { questionId, controller }
+    const attempt = { chatKey, projectId: project.id, controller }
     aiRequest.current = attempt
     setActiveAiChat(chatKey)
     setChats(current => ({
@@ -603,7 +603,7 @@ function WorkspaceApp() {
           throw new Error('The AI returned an empty reply. Try again.')
         }
         if (result.project) rememberProject(result.project)
-        setChats(current => ({
+        setChats(current => !current[chatKey] ? current : ({
           ...current,
           [chatKey]: {
             ...current[chatKey],
@@ -625,7 +625,7 @@ function WorkspaceApp() {
       } catch (error) {
         if (aiRequest.current !== attempt) return
         const timedOut = ['ECONNABORTED', 'ETIMEDOUT'].includes(error.cause?.code)
-        setChats(current => ({
+        setChats(current => !current[chatKey] ? current : ({
           ...current,
           [chatKey]: {
             ...current[chatKey],
@@ -661,6 +661,23 @@ function WorkspaceApp() {
     if (id !== 'default') params.chat = id
     if (range) Object.assign(params, range)
     go('ask-ai', params)
+  }
+
+  function removeChats(entry) {
+    if (!deleteChats(project.id, entry?.key)) {
+      setNotice('Could not delete chat history. Check that browser storage is available and try again.')
+      return false
+    }
+    const pendingRequest = aiRequest.current
+    if (pendingRequest?.projectId === project.id && (!entry || pendingRequest.chatKey === entry.key)) {
+      aiRequest.current = null
+      pendingRequest.controller.abort()
+      setActiveAiChat(null)
+    }
+    if (!entry || entry.key === chatKey) {
+      openChat(wholeProject ? 'project' : 'file', file?.path, crypto.randomUUID(), selection)
+    }
+    return true
   }
 
   async function chooseProvider(label, credentials = {}) {
@@ -1011,8 +1028,10 @@ function WorkspaceApp() {
           drafts={drafts}
           chatKey={chatKey}
           history={project.canAskAI ? recentChats(chats, project) : []}
+          hasHistory={project.canAskAI && hasProjectChats(chats, project.id)}
           selectChat={entry => openChat(entry.scope, entry.path, entry.thread, entry.selection)}
           newChat={() => openChat(wholeProject ? 'project' : 'file', file?.path, crypto.randomUUID(), selection)}
+          removeChats={removeChats}
           selection={selection}
           selectedCode={excerpt?.content}
           selectionError={selectionError}

@@ -292,9 +292,13 @@
 .assistant-history-toggle { display: none; }
 .assistant-chat-list { @apply min-h-0 overflow-y-auto px-2.5 pb-3; max-height: 64vh; }
 .assistant-chat-list > p { padding: 8px; font-size: 12px; }
-.assistant-chat-list button { @apply grid w-full min-w-0 gap-1 rounded-md border-l-2 px-2.5 py-2.5 text-left; border-color: transparent; }
-.assistant-chat-list button:hover, .assistant-chat-list button[aria-current="true"] { background: var(--soft); }
-.assistant-chat-list button[aria-current="true"] { border-color: var(--muted); }
+.assistant-chat-list li { @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-md; }
+.assistant-chat-entry { @apply grid min-w-0 gap-1 rounded-md border-l-2 px-2.5 py-2.5 text-left; border-color: transparent; }
+.assistant-chat-list li:is(:hover, :focus-within, :has(.assistant-chat-entry[aria-current="true"])) { background: var(--soft); }
+.assistant-chat-entry[aria-current="true"] { border-color: var(--muted); }
+.assistant-chat-list li > .file-action-menu { @apply pr-1; }
+.assistant-chat-list .file-action-trigger { @apply border-0 bg-transparent p-0; min-height: 32px; }
+.assistant-clear-history { @apply mt-2 min-h-9 px-2.5 text-left; font-size: 12px; }
 .assistant-chat-title { @apply truncate; font-size: 13px; font-weight: 600; }
 .assistant-chat-scope { @apply truncate; color: var(--muted); font: 10px/1.5 var(--mono); }
 .assistant-layout .chat-panel { @apply grid min-w-0 rounded-none border-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto]; min-height: clamp(500px, 72dvh, 870px); }

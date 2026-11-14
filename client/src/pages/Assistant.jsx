@@ -4,6 +4,7 @@ import { Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
 import { CodeBlock } from '../components/Code.jsx'
 import ProviderLogo from '../components/ProviderLogo.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import { FileActionMenu } from '../components/FileActions.jsx'
 
 const projectPrompts = [
   'What does this project do?',
@@ -119,8 +120,10 @@ export function AskAI({
   drafts = [],
   chatKey,
   history,
+  hasHistory,
   selectChat,
   newChat,
+  removeChats,
   selection,
   selectedCode,
   selectionError,
@@ -129,6 +132,7 @@ export function AskAI({
   const context = chatKey
   const [input, setInput] = useState({ context: '', text: '' })
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const historyId = useId()
   const activeChat = history.find(entry => entry.key === chatKey)
   const conversation = useRef(null)
@@ -199,7 +203,8 @@ export function AskAI({
                 <ul>
                   {history.map(entry => (
                     <li key={entry.key}>
-                      <button type="button" disabled={busy} aria-current={entry.key === chatKey ? 'true' : undefined}
+                      <button type="button" className="assistant-chat-entry" disabled={busy}
+                        aria-current={entry.key === chatKey ? 'true' : undefined}
                         title={entry.title} onClick={() => {
                           selectChat(entry)
                           setHistoryOpen(false)
@@ -210,10 +215,20 @@ export function AskAI({
                           {entry.selection && ` · L${entry.selection.startLine}–${entry.selection.endLine}`}
                         </span>
                       </button>
+                      <FileActionMenu
+                        label={`Chat actions for ${entry.title}`}
+                        items={[{ label: 'Delete chat', danger: true, action: () => setDeleteTarget({ entry }) }]}
+                      />
                     </li>
                   ))}
                 </ul>
               ) : <p className="muted">Your chats will appear here.</p>}
+              {hasHistory && (
+                <button type="button" className="assistant-clear-history text-button"
+                  onClick={() => setDeleteTarget({})}>
+                  Clear chat history
+                </button>
+              )}
             </div>
           </aside>
         )}
@@ -394,6 +409,25 @@ export function AskAI({
           </footer>
         </section>
       </div>
+      {deleteTarget && (
+        <ConfirmDialog
+          title={deleteTarget.entry ? 'Delete chat?' : 'Clear chat history?'}
+          confirmLabel={deleteTarget.entry ? 'Delete chat' : 'Clear history'}
+          confirm={() => {
+            if (removeChats(deleteTarget.entry) && (!deleteTarget.entry || deleteTarget.entry.key === chatKey)) {
+              setHistoryOpen(false)
+            }
+          }}
+          dismiss={() => setDeleteTarget(null)}
+        >
+          {deleteTarget.entry ? (
+            <p>Delete <strong>{deleteTarget.entry.title}</strong> from this browser?</p>
+          ) : (
+            <p>Delete all conversations for this project from this browser?</p>
+          )}
+          <p>This action cannot be undone. Saved code drafts remain in the project.</p>
+        </ConfirmDialog>
+      )}
     </>
   )
 }
