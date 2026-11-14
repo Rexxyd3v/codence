@@ -7,12 +7,11 @@ export default function WorkspaceLoading() {
       <AuthBackdrop />
       <div className="workspace-loading-content">
         <AnimatedLogo loading />
-        <div className="workspace-loading-status">
-          <strong>Opening your workspace</strong>
-          <span className="workspace-loading-track" aria-hidden="true">
-            <span />
-          </span>
-        </div>
+        <strong>Loading your workspace</strong>
+        <p>Getting your projects ready…</p>
+        <span className="workspace-loading-track" aria-hidden="true">
+          <span />
+        </span>
       </div>
     </main>
   )

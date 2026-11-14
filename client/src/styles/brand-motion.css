@@ -15,16 +15,16 @@
   mask-image: linear-gradient(90deg, #0008, #000 12%, transparent max(22%, calc(50% - 190px)), transparent min(78%, calc(50% + 190px)), #000 88%, #0008);
 }
 :root[data-theme="light"] .workspace-loading-screen .auth-matrix { filter: invert(1); opacity: .32; }
-.workspace-loading-content { @apply flex items-center gap-4 px-5; }
-.workspace-loading-content > .brand-logo { width: clamp(40px, 9vw, 56px); height: auto; }
-.workspace-loading-status { @apply grid min-w-0 gap-2.5; }
-.workspace-loading-status > strong { font-size: clamp(18px, 4vw, 25px); letter-spacing: -.035em; line-height: 1.2; }
-.workspace-loading-track { width: 100px; max-width: 100%; height: 3px; overflow: hidden; background: var(--line); }
-.workspace-loading-track > span { display: block; width: 32%; height: 100%; background: var(--ink); animation: terminal-loading 1.6s steps(8, end) infinite; }
+.workspace-loading-content { @apply flex flex-col items-center px-5 text-center; }
+.workspace-loading-content > .brand-logo { width: 44px; height: 44px; margin: 16px 0 36px; }
+.workspace-loading-content > strong { font-size: 20px; letter-spacing: -.025em; }
+.workspace-loading-content > p { @apply mt-2; color: var(--muted); font-size: 13px; }
+.workspace-loading-track { @apply mt-6 h-0.5 w-28 overflow-hidden rounded-full; background: var(--line); }
+.workspace-loading-track > span { display: block; width: 40%; height: 100%; background: var(--ink); animation: terminal-loading 1.4s ease-in-out infinite; }
 @keyframes terminal-cursor { 0%, 55% { opacity: 1; } 56%, 100% { opacity: .12; } }
 @keyframes terminal-prompt { 0%, 75%, 100% { transform: translateX(0); opacity: 1; } 82% { transform: translateX(2px); opacity: .65; } 90% { transform: translateX(0); opacity: 1; } }
 @keyframes terminal-scan { 0%, 60% { transform: translateY(0); opacity: 0; } 64% { opacity: .28; } 94%, 100% { transform: translateY(15px); opacity: 0; } }
-@keyframes terminal-loading { from { transform: translateX(-100%); } to { transform: translateX(315%); } }
+@keyframes terminal-loading { 0% { transform: translateX(-110%); } 100% { transform: translateX(360%); } }
 @media (prefers-reduced-motion: reduce) {
   .brand-logo-cursor, .brand-logo-prompt, .brand-logo-scan, .brand-logo.is-loading *, .workspace-loading-track > span { animation: none; }
   .brand-logo-cursor { opacity: 1; }
