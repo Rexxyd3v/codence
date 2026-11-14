@@ -55,7 +55,7 @@
 .invitation-sender strong { display: block; overflow-wrap: anywhere; }
 .invitation-sender p { margin-top: 4px; font-size: 13px; }
 .profile-photo-details { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; }
-.profile-photo-preview .avatar { width: 80px; height: 80px; border: 1px solid var(--line); font-size: 24px; }
+.profile-photo-preview .avatar { width: 80px; height: 80px; font-size: 24px; }
 .profile-photo-details > .stack-form { flex: 1; min-width: min(240px, 100%); }
 .profile-photo-details p { margin-top: 5px; font-size: 13px; line-height: 1.6; }
 .settings-page h2 + p { @apply mt-1; font-size: 13px; }
