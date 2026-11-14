@@ -5,7 +5,7 @@ import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
 import { emailAddress, fail, field, usernameValue } from '../services/validation.js'
 import { firebaseAdmin, googlePhotoURL } from '../config/firebase.js'
 import { profilePhoto } from '../services/profilePhoto.js'
-import { sendPasswordReset } from '../services/passwordReset.js'
+import { passwordResetService, sendPasswordReset } from '../services/passwordReset.js'
 
 export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmin, defer } = {}) {
   const router = Router()
@@ -28,13 +28,15 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
 
   router.post('/auth/password-reset', limit, sharedLimit, async (request, response) => {
     const email = emailAddress(request.body?.email)
-    const allowed = await authAttempt('reset-email', email, 900, 3)
-    if (allowed) {
-      const delivery = sendPasswordReset(store, firebaseAuth, email).catch(error => {
-        console.error('Password reset delivery failed:', error.status || 500)
-      })
-      defer(delivery)
-    }
+    if (!await authAttempt('reset-email', email, 900, 3))
+      fail(429, 'Too many reset attempts for this email. Try again in 15 minutes.')
+    const service = await passwordResetService(store, firebaseAuth, email)
+    if (!service)
+      fail(422, 'Use an email with a Codence password. If you signed up with Google, use Continue with Google.')
+    const delivery = sendPasswordReset(service, email).catch(error => {
+      console.error('Password reset delivery failed:', error.status || 500)
+    })
+    defer(delivery)
     response.status(202).json({ requested: true })
   })
 

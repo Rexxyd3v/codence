@@ -32,7 +32,10 @@ export default function Auth({ page }) {
       await work()
     } catch (error) {
       setError(authMessage(error))
-      if (resetting) setErrorTitle(error.status === 400 ? 'Invalid email address' : 'Could not request a reset')
+      if (resetting) {
+        setErrorTitle(error.status === 400 ? 'Invalid email address'
+          : error.status === 422 ? 'Password reset unavailable' : 'Could not request a reset')
+      }
     } finally {
       setBusy('')
     }
@@ -47,7 +50,7 @@ export default function Auth({ page }) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
           throw Object.assign(new Error('Enter a valid email address.'), { status: 400 })
         await resetPassword(email)
-        setNotice('If this email has a Codence password, a reset link may arrive in your inbox or spam folder.')
+        setNotice('Check your inbox or spam folder for the reset link.')
       } else if (creating) {
         await register({ ...fields, email: fields.email.trim() })
       } else {

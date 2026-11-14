@@ -17,19 +17,23 @@ function codenceResetLink(generated, origin) {
   }
 }
 
-export async function sendPasswordReset(store, firebaseAuth, email) {
+export async function passwordResetService(store, firebaseAuth, email) {
   const account = await store.byEmail(email)
-  if (!account) return
+  if (!account) return null
   const service = firebaseAuth()
   let user
   try {
     user = await service.getUserByEmail(email)
   } catch (error) {
-    if (error.code === 'auth/user-not-found') return
+    if (error.code === 'auth/user-not-found') return null
     fail(502, 'Could not check this account. Please try again.')
   }
   if (user.disabled || user.uid !== account.id ||
-      !user.providerData?.some(provider => provider.providerId === 'password')) return
+      !user.providerData?.some(provider => provider.providerId === 'password')) return null
+  return service
+}
+
+export async function sendPasswordReset(service, email) {
   const config = gmailConfiguration('Password reset is not configured. Please contact the project owner.')
 
   let generated
