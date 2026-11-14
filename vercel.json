@@ -8,7 +8,7 @@
   "functions": {
     "api/index.mjs": {
       "maxDuration": 60,
-      "includeFiles": "server/certs/**",
+      "includeFiles": "server/certs/isrgrootx1.pem",
       "excludeFiles": "{server/backups/**,server/.env*,client/.env*,server/tests/**,client/tests/**}"
     }
   },

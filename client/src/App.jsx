@@ -9,7 +9,7 @@ import { Duplicate, Published, RenameUpload, ReviewUpload, Upload } from './page
 import { AISettings, AskAI, ProviderForm, providers } from './pages/Assistant.jsx'
 import { useStoredState } from './data/storage.js'
 import { request } from './services/api.js'
-import { logout, verifyEmail } from './services/firebase.js'
+import { deleteCurrentAccount, logout, verifyEmail } from './services/firebase.js'
 import { useAccount } from './hooks/useAccount.js'
 import { hasProjectChats, recentChats, useChatHistory } from './hooks/useChatHistory.js'
 import { selectedLines } from '../../shared/selectedLines.mjs'
@@ -341,10 +341,32 @@ function WorkspaceApp() {
       })) === false
     )
       return
+    exitWorkspace()
+  }
+
+  function exitWorkspace() {
     setProjects([])
     setProjectId('')
     setPending(null)
     go('sign-in')
+  }
+
+  async function deleteAccount(credentials) {
+    await deleteCurrentAccount(session.account, credentials)
+    aiRequest.current?.controller.abort()
+    aiRequest.current = null
+    setActiveAiChat(null)
+    try {
+      localStorage.removeItem('codence-ai-history:' + chatOwner)
+      const prefix = 'codence-notifications:' + user.id + ':'
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(prefix)) localStorage.removeItem(key)
+      }
+    } catch {
+      // The account is already deleted if browser storage is unavailable.
+    }
+    exitWorkspace()
+    await logout()
   }
 
   async function selectProject(id) {
@@ -795,6 +817,7 @@ function WorkspaceApp() {
       screen = (
         <Account
           user={user}
+          deleteAccount={deleteAccount}
           updatePhoto={photoURL => {
             return perform(async () => {
               await api('/me/photo', { method: photoURL ? 'PUT' : 'DELETE', body: photoURL ? { photoURL } : undefined })

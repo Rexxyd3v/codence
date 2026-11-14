@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Avatar, Badge, Button, Heading } from '../components/ui.jsx'
 import { prepareProfilePhoto } from '../data/profilePhoto.js'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
 
-export function Account({ user, updateUsername, updatePhoto, resendVerification, refreshAccount }) {
+export function Account({ user, updateUsername, updatePhoto, resendVerification, refreshAccount, deleteAccount }) {
   const [message, setMessage] = useState('')
   const [preview, setPreview] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [showDelete, setShowDelete] = useState(false)
   const photoInput = useRef(null)
   const hasCustomPhoto = user.photoURL?.startsWith('data:image/')
   const hasGooglePhoto = Boolean(user.googlePhotoURL)
@@ -123,7 +125,72 @@ export function Account({ user, updateUsername, updatePhoto, resendVerification,
         </form>
       </div>
       {message && <p className="notice profile-status" role="status">{message}</p>}
+      {deleteAccount && (
+        <section className="panel padded account-delete-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Delete account</h2>
+              <p className="muted">Permanently remove your Codence profile and sign-in.</p>
+            </div>
+            <Button kind="danger" onClick={() => setShowDelete(true)}>Delete account</Button>
+          </div>
+        </section>
+      )}
+      {showDelete && <AccountDeletionDialog user={user} remove={deleteAccount} dismiss={() => setShowDelete(false)} />}
     </>
+  )
+}
+
+function AccountDeletionDialog({ user, remove, dismiss }) {
+  const hasPassword = user.signInMethods?.includes('Email and password')
+  const hasGoogle = user.signInMethods?.includes('Google')
+  const [method, setMethod] = useState(hasPassword ? 'password' : 'google')
+  const [error, setError] = useState(null)
+
+  return (
+    <ConfirmDialog
+      title="Permanently delete your Codence account?"
+      confirmLabel={method === 'google' ? 'Verify with Google and delete' : 'Delete account'}
+      dismiss={dismiss}
+      confirm={async fields => {
+        setError(null)
+        try {
+          await remove({ method, password: fields.get('password') })
+        } catch (error) {
+          setError({ message: error.message, projects: error.data?.ownedProjects })
+          return false
+        }
+      }}
+      fields={<>
+        {hasPassword && hasGoogle && (
+          <label>
+            Confirm your identity with
+            <select value={method} onChange={event => setMethod(event.target.value)}>
+              <option value="password">Codence password</option>
+              <option value="google">Google</option>
+            </select>
+          </label>
+        )}
+        {method === 'password' && (
+          <label>
+            Current password
+            <input name="password" type="password" autoComplete="current-password" maxLength={128} required />
+          </label>
+        )}
+        {error && (
+          <div className="form-error" role="alert">
+            <p>{error.message}</p>
+            {Array.isArray(error.projects) && error.projects.length > 0 && (
+              <ul>{error.projects.map((name, index) => <li key={index}>{name}</li>)}</ul>
+            )}
+          </div>
+        )}
+      </>}
+    >
+      <p>This removes your profile, project memberships, unpublished drafts, and saved AI keys. Published code and shared discussions stay in their projects.</p>
+      <p>If you are the only owner of a project, assign another owner in Members before deleting your account.</p>
+      {method === 'google' && <p>Google will ask you to verify your identity. Your Google Account stays active.</p>}
+    </ConfirmDialog>
   )
 }
 

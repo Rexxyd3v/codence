@@ -123,6 +123,25 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       throw error
     }
   })
+  router.delete('/me', authenticate, limit, async (request, response) => {
+    const { id, authTime, signInProvider } = request.identity
+    const now = Math.floor(Date.now() / 1000)
+    if (!Number.isInteger(authTime) || authTime > now + 30 || now - authTime > 300 ||
+        !['password', 'google.com'].includes(signInProvider))
+      fail(403, 'Confirm your password or sign in with Google again to delete your account.')
+
+    const service = firebaseAuth()
+    await store.deleteAccount(id, async () => {
+      try {
+        await service.deleteUser(id)
+      } catch (error) {
+        if (error.code === 'auth/user-not-found') return
+        console.error('Could not finish Firebase account deletion:', error.code || error.name)
+        fail(503, 'The workspace profile was removed, but sign-in removal could not finish. Try Delete account again.')
+      }
+    })
+    response.sendStatus(204)
+  })
   router.put('/me/photo', authenticate, limit, async (request, response) => {
     const photoURL = profilePhoto(request.body?.photoURL)
     await store.syncUser(request.identity)

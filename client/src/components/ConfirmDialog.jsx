@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from './ui.jsx'
 
-export default function ConfirmDialog({ title, children, confirmLabel, confirmKind = 'danger', confirm, dismiss }) {
+export default function ConfirmDialog({ title, children, confirmLabel, confirmKind = 'danger', confirm, dismiss, fields }) {
   const dialog = useRef(null)
   const [busy, setBusy] = useState(false)
   const titleId = useId()
@@ -25,10 +25,13 @@ export default function ConfirmDialog({ title, children, confirmLabel, confirmKi
     event.preventDefault()
     if (busy) return
     setBusy(true)
+    let keepOpen = false
     try {
-      await confirm()
+      const result = await confirm(fields ? new FormData(event.currentTarget) : undefined)
+      keepOpen = Boolean(fields && result === false)
     } finally {
-      close()
+      if (keepOpen) setBusy(false)
+      else close()
     }
   }
 
@@ -49,6 +52,7 @@ export default function ConfirmDialog({ title, children, confirmLabel, confirmKi
             <h2 id={titleId}>{title}</h2>
             <div id={descriptionId} className="muted">{children}</div>
           </div>
+          {fields && <fieldset className="stack-form confirm-dialog-fields" disabled={busy}>{fields}</fieldset>}
         </div>
         <div className="actions form-actions confirm-dialog-actions">
           <Button data-cancel="" onClick={close} disabled={busy}>

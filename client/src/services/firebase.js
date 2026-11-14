@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app'
 import {
   getAuth,
+  EmailAuthProvider,
   GoogleAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
@@ -8,6 +9,8 @@ import {
   confirmPasswordReset,
   checkActionCode,
   applyActionCode,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   signInWithCustomToken,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -58,6 +61,25 @@ export function loginWithGoogle() {
   return signInWithPopup(getFirebase(), new GoogleAuthProvider())
 }
 
+export async function deleteCurrentAccount(account, { method, password }) {
+  if (!account || getFirebase().currentUser?.uid !== account.uid)
+    throw new Error('Sign in again to delete your account.')
+
+  try {
+    if (method === 'google') {
+      const provider = new GoogleAuthProvider()
+      provider.setCustomParameters({ login_hint: account.email, prompt: 'select_account' })
+      await reauthenticateWithPopup(account, provider)
+    } else {
+      await reauthenticateWithCredential(account, EmailAuthProvider.credential(account.email, password))
+    }
+    await account.getIdToken(true)
+  } catch (error) {
+    throw new Error(authMessage(error), { cause: error })
+  }
+  await request('/me', { method: 'DELETE', account })
+}
+
 export async function resetPassword(email) {
   getFirebase()
   return request('/auth/password-reset', { method: 'POST', body: { email } })
@@ -91,6 +113,7 @@ export function authMessage(error) {
     'auth/invalid-credential': 'Incorrect email or password.',
     'auth/user-not-found': 'Incorrect email or password.',
     'auth/wrong-password': 'Incorrect email or password.',
+    'auth/user-mismatch': 'Choose the same Google account you use for Codence.',
     'auth/invalid-email': 'Enter a valid email address.',
     'auth/popup-closed-by-user': 'Google sign-in was cancelled.',
     'auth/popup-blocked': 'Allow pop-ups for Codence and try again.',

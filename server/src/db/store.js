@@ -12,6 +12,8 @@ import {
   saveProjectRows,
 } from './workspace.js'
 import { recordNotificationEvents } from '../services/notifications.js'
+import { firebaseAdmin } from '../config/firebase.js'
+import { deleteAccount, withAccountLock } from './accountDeletion.js'
 
 function projectKey(value) {
   const text = String(value)
@@ -111,28 +113,37 @@ export const store = {
       user.username,
     ])
   },
+  async deleteAccount(id, removeSignIn) {
+    await projectDatabaseReady()
+    await deleteAccount(database(), id, removeSignIn)
+  },
   async syncUser(identity) {
     const photo = identity.photoURL || null
-    await database().execute(
-      `
-        INSERT INTO users (id, email, name, photo_url)
-        VALUES (?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-          email = ?,
-          photo_url = CASE
-            WHEN photo_url LIKE 'data:image/%' THEN photo_url
-            ELSE COALESCE(?, photo_url)
-          END
-      `,
-      [
-        identity.id,
-        identity.email,
-        identity.name,
-        photo,
-        identity.email,
-        photo,
-      ]
-    )
+    await withAccountLock(database(), identity.id, async connection => {
+      const [[existing]] = await connection.execute('SELECT id FROM users WHERE id = ?', [identity.id])
+      if (!existing) {
+        try {
+          const account = await firebaseAdmin().getUser(identity.id)
+          if (account.disabled) fail(401, 'Sign in again to access your account.')
+        } catch (error) {
+          if (error.code === 'auth/user-not-found') fail(401, 'Sign in again to access your account.')
+          throw error
+        }
+      }
+      await connection.execute(
+        `
+          INSERT INTO users (id, email, name, photo_url)
+          VALUES (?, ?, ?, ?)
+          ON DUPLICATE KEY UPDATE
+            email = ?,
+            photo_url = CASE
+              WHEN photo_url LIKE 'data:image/%' THEN photo_url
+              ELSE COALESCE(?, photo_url)
+            END
+        `,
+        [identity.id, identity.email, identity.name, photo, identity.email, photo]
+      )
+    })
     return this.user(identity.id)
   },
   async updateProfile(id, username) {

@@ -48,11 +48,15 @@ export async function verifyFirebaseToken(token) {
   if (!decoded.email) fail(403, 'Sign in with a Firebase account that has an email address.')
   const signInProvider = decoded.firebase?.sign_in_provider || ''
   const hasGoogleAccount = signInProvider === 'google.com' || decoded.firebase?.identities?.['google.com']?.length
-  return {
+  const identity = {
     id: decoded.uid,
     email: decoded.email.toLowerCase(),
     name: (decoded.name?.trim() || decoded.email.split('@')[0]).slice(0, 100),
     photoURL: hasGoogleAccount ? googlePhotoURL(decoded.picture) : null,
     emailVerified: Boolean(decoded.email_verified),
   }
+  return Object.defineProperties(identity, {
+    authTime: { value: decoded.auth_time },
+    signInProvider: { value: signInProvider },
+  })
 }

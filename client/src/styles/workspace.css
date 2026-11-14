@@ -29,6 +29,9 @@
 .profile-status { margin-top: 14px; }
 .profile-sign-in-methods { @apply grid gap-1.5; }
 .profile-sign-in-methods strong { font-size: 13px; }
+.account-delete-panel { margin-top: 16px; }
+.account-delete-panel p { margin-top: 4px; font-size: 13px; }
+.account-delete-panel .button-danger { color: var(--error-ink); }
 .invitation-fields { border: 0; padding: 0; margin: 0; min-width: 0; --recipient-found: #38ff87; --recipient-error: #ff536d; }
 :root[data-theme="light"] .invitation-fields { --recipient-found: #15803d; --recipient-error: #b91c1c; }
 .invitation-fields input.invite-recipient-input[data-recipient-status="found"] { border-color: var(--recipient-found); outline-color: var(--recipient-found); }
@@ -209,6 +212,9 @@
 .confirm-dialog-copy { @apply min-w-0; overflow-wrap: anywhere; }
 .confirm-dialog-copy h2 { @apply mb-1.5; }
 .confirm-dialog-copy strong { color: var(--ink); }
+.confirm-dialog-copy p + p { margin-top: 8px; }
+.confirm-dialog-fields { margin-top: 14px; }
+.confirm-dialog-fields ul { @apply mt-2 list-disc pl-5; }
 .confirm-dialog-copy .file-path { @apply mb-2; }
 .confirm-dialog-actions { @apply border-t px-5 py-3.5; background: var(--confirm-footer); border-color: var(--line); }
 .confirm-dialog .button-danger { background: var(--confirm-danger-bg); color: #fff; border-color: transparent; }
