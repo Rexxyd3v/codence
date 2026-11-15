@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
+import { Prism, useTokenize } from 'prism-react-renderer'
 import { Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
 import { CodeBlock } from '../components/Code.jsx'
 import ProviderLogo from '../components/ProviderLogo.jsx'
@@ -22,6 +23,85 @@ function AssistantProcessing() {
         <span />
       </span>
     </div>
+  )
+}
+
+const assistantLanguages = {
+  c: 'c',
+  cpp: 'cpp',
+  'c++': 'cpp',
+  cc: 'cpp',
+  cxx: 'cpp',
+  h: 'c',
+  hpp: 'cpp',
+  javascript: 'javascript',
+  js: 'javascript',
+  jsx: 'jsx',
+  typescript: 'typescript',
+  ts: 'typescript',
+  tsx: 'tsx',
+  json: 'json',
+  html: 'markup',
+  xml: 'markup',
+  css: 'css',
+  python: 'python',
+  py: 'python',
+  rust: 'rust',
+  rs: 'rust',
+  go: 'go',
+  sql: 'sql',
+  bash: 'bash',
+  sh: 'bash',
+  yaml: 'yaml',
+  yml: 'yaml',
+  markdown: 'markdown',
+  md: 'markdown',
+}
+
+function AssistantCodeBlock({ code, language }) {
+  const prismLanguage = assistantLanguages[language?.toLowerCase()] || language?.toLowerCase() || 'plain'
+  const languageLabel = ({ cpp: 'C++', c: 'C', js: 'JavaScript', ts: 'TypeScript', py: 'Python', rs: 'Rust', md: 'Markdown', yml: 'YAML', sh: 'Shell' })[language?.toLowerCase()] || language
+  const lines = useTokenize({
+    prism: Prism,
+    code,
+    grammar: Prism.languages[prismLanguage],
+    language: prismLanguage,
+  })
+
+  return (
+    <div className="assistant-code-block">
+      {language && <div className="assistant-code-language">{languageLabel}</div>}
+      <pre aria-label={language ? `${language} code` : 'Code'}>
+        <code>{lines.map((line, lineIndex) => (
+          <span className="assistant-code-line" key={lineIndex}>
+            {lineIndex > 0 && '\n'}
+            {line.map((token, tokenIndex) => token.empty ? null : token.types.length === 1 && token.types[0] === 'plain'
+              ? token.content
+              : <span key={tokenIndex} className={`token ${token.types.join(' ')}`}>{token.content}</span>)}
+          </span>
+        ))}</code>
+      </pre>
+    </div>
+  )
+}
+
+function AssistantMarkdown({ children }) {
+  return (
+    <Markdown
+      skipHtml
+      disallowedElements={['img']}
+      components={{
+        pre({ children: codeNode }) {
+          const codeElement = Array.isArray(codeNode) ? codeNode[0] : codeNode
+          const className = codeElement?.props?.className || ''
+          const language = className.match(/language-([^\s]+)/)?.[1] || ''
+          const code = String(codeElement?.props?.children ?? '').replace(/\n$/, '')
+          return <AssistantCodeBlock code={code} language={language} />
+        },
+      }}
+    >
+      {children}
+    </Markdown>
   )
 }
 
@@ -342,9 +422,7 @@ export function AskAI({
                     <p className="assistant-message-text">{message.text}</p>
                   ) : (
                     <div className="assistant-markdown">
-                      <Markdown skipHtml disallowedElements={['img']}>
-                        {message.text}
-                      </Markdown>
+                      <AssistantMarkdown>{message.text}</AssistantMarkdown>
                     </div>
                   )}
                   {message.coverage && (

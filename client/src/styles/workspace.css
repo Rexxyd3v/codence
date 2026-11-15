@@ -330,7 +330,18 @@
 .assistant-markdown a { text-decoration: underline; text-underline-offset: .15em; }
 .assistant-markdown code { font: .9em var(--mono); }
 .assistant-markdown :not(pre) > code { @apply rounded px-1 py-0.5; background: var(--soft); }
-.assistant-markdown pre { @apply max-w-full overflow-x-auto rounded-md border p-3; background: var(--surface); border-color: var(--line); overscroll-behavior-inline: contain; }
+.assistant-code-block { @apply my-3 max-w-full overflow-hidden rounded-lg border; border-color: #35363b; background: #121315; color: #e7e7e9; }
+.assistant-code-language { @apply border-b px-3 py-1.5; border-color: #303136; color: #a7a8ad; font: 500 11px/1.4 var(--mono); }
+.assistant-code-block pre { @apply max-w-full overflow-x-auto px-4 py-3; background: transparent; color: inherit; font: 400 12px/1.7 var(--mono); overscroll-behavior-inline: contain; white-space: pre; }
+.assistant-code-block code { font: inherit; }
+.assistant-code-block .token:is(.comment, .prolog, .doctype) { color: #9299a5; }
+.assistant-code-block .token:is(.keyword, .operator, .directive) { color: #d7a6f5; }
+.assistant-code-block .token:is(.function, .class-name, .builtin) { color: #91c8f5; }
+.assistant-code-block .token:is(.string, .char, .attr-value, .regex) { color: #a8d79b; }
+.assistant-code-block .token:is(.number, .boolean, .constant) { color: #e9bd82; }
+.assistant-code-block .token:is(.tag, .attr-name, .property, .selector) { color: #e69aa3; }
+.assistant-code-block .token:is(.macro, .important) { color: #d7a6f5; }
+.assistant-code-block .token:is(.punctuation, .parameter, .variable) { color: #d5d6d9; }
 .assistant-markdown blockquote { @apply border-l-2 pl-3; border-color: var(--line); color: var(--muted); }
 .assistant-markdown hr { border-color: var(--line); }
 .assistant-coverage { @apply mt-3 border-t pt-2; border-color: var(--line); }
