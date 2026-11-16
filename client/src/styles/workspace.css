@@ -64,6 +64,10 @@
 .invitation-sender .avatar { width: 44px; height: 44px; flex-shrink: 0; }
 .invitation-sender strong { display: block; overflow-wrap: anywhere; }
 .invitation-sender p { margin-top: 4px; font-size: 13px; }
+.invite-pending-row { @apply flex min-w-0 items-center gap-3 border-t py-2.5; border-color: var(--line); }
+.invite-pending-copy { @apply grid min-w-0 flex-1; }
+.invite-pending-copy strong, .invite-pending-copy small { overflow-wrap: anywhere; }
+.invite-pending-copy small { color: var(--muted); font-size: 12px; }
 .profile-photo-details { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; }
 .profile-photo-preview .avatar { width: 80px; height: 80px; font-size: 24px; }
 .profile-photo-details > .stack-form { flex: 1; min-width: min(240px, 100%); }

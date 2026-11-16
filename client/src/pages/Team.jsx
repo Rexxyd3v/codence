@@ -207,11 +207,14 @@ export function Members({ project, go, user, manage }) {
           {project.invites
             .filter(invite => !invite.accepted)
             .map(invite => (
-              <div key={invite.id} className="actions">
-                <span className="grow">
-                  {invite.email} · {invite.role}
-                  {invite.expiresAt < Date.now() ? ' · Expired' : ''}
+              <div key={invite.id} className="invite-pending-row">
+                <Avatar name={invite.recipient?.name || invite.email} photoURL={invite.recipient?.photoURL} />
+                <span className="invite-pending-copy">
+                  <strong>{invite.recipient?.name || invite.email}</strong>
+                  <small>{invite.email}</small>
                 </span>
+                <Badge>{invite.role}</Badge>
+                {invite.expiresAt < Date.now() && <small className="muted">Expired</small>}
                 <Button
                   kind="compact"
                   onClick={() => setConfirmation({ type: 'invite', invite })}

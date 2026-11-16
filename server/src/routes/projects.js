@@ -508,12 +508,19 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     const member = projectMember(project, request.identity)
     const invite = {
       id: randomUUID(), hash: hashInvite(token), email, recipientId: recipient.id, role, permissions,
+      recipient: {
+        id: recipient.id,
+        name: recipient.name || email.split('@')[0],
+        photoURL: recipient.photoURL || null,
+      },
       expiresAt: Date.now() + 7 * 86_400_000,
       inviter: { id: member.id, name: member.name, photoURL: member.photoURL || null },
     }
     project.invites.push(invite)
     recordAudit(project, request.identity, 'invites.create', invite.id, {
       role, permissions, inviterName: invite.inviter.name, recipientId: recipient.id,
+      recipientName: recipient.name || email.split('@')[0],
+      ...(recipient.photoURL?.startsWith('https://') ? { recipientPhotoURL: recipient.photoURL } : {}),
     })
     return { token, invite }
   }

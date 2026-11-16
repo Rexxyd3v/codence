@@ -174,8 +174,12 @@ export async function loadProject(connection, row, summary = false) {
         SELECT i.id, i.token_hash AS hash, i.email, i.role, i.expires_at AS expiresAt, i.accepted, i.permissions,
           a.actor_id AS inviterId,
           JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.recipientId')) AS recipientId,
+          JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.recipientName')) AS invitedRecipientName,
+          JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.recipientPhotoURL')) AS invitedRecipientPhotoURL,
           COALESCE(u.name, JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.inviterName'))) AS inviterName,
-          u.photo_url AS inviterPhotoURL
+          u.photo_url AS inviterPhotoURL,
+          recipient.name AS currentRecipientName,
+          recipient.photo_url AS currentRecipientPhotoURL
         FROM project_invites i
         LEFT JOIN (
           SELECT project_id, target, MAX(id) AS id
@@ -185,14 +189,21 @@ export async function loadProject(connection, row, summary = false) {
         ) latest ON latest.project_id = i.project_id AND latest.target = i.id
         LEFT JOIN project_audit a ON a.id = latest.id
         LEFT JOIN users u ON u.id = a.actor_id
+        LEFT JOIN users recipient ON recipient.id = JSON_UNQUOTE(JSON_EXTRACT(a.details, '$.recipientId'))
         WHERE i.project_id = ?
         ORDER BY i.expires_at DESC
       `,
       id
     )
-  ).map(({ inviterId, inviterName, inviterPhotoURL, ...invite }) => ({
+  ).map(({ inviterId, inviterName, inviterPhotoURL, invitedRecipientName, invitedRecipientPhotoURL,
+    currentRecipientName, currentRecipientPhotoURL, ...invite }) => ({
     ...readPermissions(invite), accepted: Boolean(invite.accepted),
     ...(inviterName ? { inviter: { id: inviterId, name: inviterName, photoURL: inviterPhotoURL || null } } : {}),
+    ...(invite.recipientId ? { recipient: {
+      id: invite.recipientId,
+      name: currentRecipientName || invitedRecipientName || invite.email.split('@')[0],
+      photoURL: currentRecipientPhotoURL || invitedRecipientPhotoURL || null,
+    } } : {}),
   }))
   const draftRows = await selectReviewRows(
     connection,

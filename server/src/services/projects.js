@@ -49,7 +49,7 @@ export function publicProject(project, identity) {
     drafts,
     invites:
       member.role === 'Owner'
-        ? invites.map(({ id, email, role, expiresAt, accepted, permissions, inviter }) => ({
+        ? invites.map(({ id, email, role, expiresAt, accepted, permissions, inviter, recipient }) => ({
             id,
             email,
             role,
@@ -57,6 +57,7 @@ export function publicProject(project, identity) {
             accepted,
             permissions,
             ...(inviter ? { inviter } : {}),
+            ...(recipient ? { recipient } : {}),
           }))
         : [],
   }
