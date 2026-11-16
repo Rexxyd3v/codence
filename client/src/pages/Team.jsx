@@ -292,8 +292,9 @@ function InviteAccount({ account }) {
     <>
       <Avatar name={account.name || account.username} photoURL={account.photoURL} />
       <span className="invite-account-name">
-        <strong>{account.username ? `@${account.username}` : account.name}</strong>
-        {account.username && <small>{account.name}</small>}
+        <strong>{account.name || (account.username ? `@${account.username}` : account.email)}</strong>
+        {account.email && <small>{account.email}</small>}
+        {account.username && <small>@{account.username}</small>}
       </span>
     </>
   )
@@ -312,7 +313,7 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
   const accounts = result?.accounts || []
   const expanded = open && accounts.length > 0
   const emptyMessage = lookup?.type === 'email' ? 'No account found for this email.' :
-    'No matching account. Try their full email address.'
+    'No matching account. Try a display name, @username, or full email address.'
   const message = result?.error || (searchable && !result ? 'Searching Codence accounts…' :
     result && !accounts.length ? emptyMessage : '')
   const invalid = Boolean(result && !accounts.length)
@@ -372,7 +373,7 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
         setActive(-1)
       }}>
         <input id={id} type="text" role="combobox" autoComplete="off" maxLength={254}
-          placeholder="Search by username or email" value={query}
+          placeholder="Search by display name, username, or email" value={query}
           className="invite-recipient-input" data-recipient-status={selected || accounts.length ? 'found' : invalid ? 'error' : undefined}
           aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? id + '-accounts' : undefined}
           aria-activedescendant={expanded && active >= 0 ? `${id}-option-${active}` : undefined}
@@ -404,7 +405,7 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
       </div>
       <div id={id + '-status'} role="status" className={invalid ? 'form-error' : 'muted'}>
         {selected ? <div className="invite-account invite-account-selected"><span className="sr-only">Selected teammate </span><InviteAccount account={selected} /></div> :
-          <small>{message || 'Type a username or email. Use the full email for an account new to Codence.'}</small>}
+          <small>{message || 'Search by display name or username. Use a full email for a new Codence account.'}</small>}
       </div>
     </div>
   )

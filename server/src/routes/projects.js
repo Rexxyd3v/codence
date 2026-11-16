@@ -581,7 +581,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     } else if (search) {
       accounts = await store.searchInviteUsers(project.id, search.value, search.type === 'username')
     }
-    response.json({ accounts: accounts.map(({ id, name, username, photoURL }) => ({ id, name, username, photoURL })) })
+    response.json({ accounts: accounts.map(({ id, name, username, email, photoURL }) => ({ id, name, username, email, photoURL })) })
   })
   router.post('/projects/:id/invites', inviteLimit, async (request, response) => {
     const recipient = await registeredRecipient(request)

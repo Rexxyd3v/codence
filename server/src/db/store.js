@@ -88,15 +88,15 @@ export const store = {
   async searchInviteUsers(projectId, prefix, usernameOnly) {
     const pattern = prefix.replace(/[!%_]/g, character => '!' + character) + '%'
     const [rows] = await database().execute(`
-      SELECT u.id, u.name, u.username, u.photo_url AS photoURL
+      SELECT u.id, u.name, u.username, u.email, u.photo_url AS photoURL
       FROM users u
-      WHERE (u.username LIKE ? ESCAPE '!' OR (? = 0 AND u.email LIKE ? ESCAPE '!'))
+      WHERE (u.username LIKE ? ESCAPE '!' OR (? = 0 AND (u.email LIKE ? ESCAPE '!' OR u.name LIKE ? ESCAPE '!')))
         AND NOT EXISTS (
           SELECT 1 FROM project_members m WHERE m.project_id = ? AND m.user_id = u.id
         )
-      ORDER BY COALESCE(u.username, u.email), u.id
+      ORDER BY u.name, u.email, u.id
       LIMIT 6
-    `, [pattern, Number(usernameOnly), pattern, projectId])
+    `, [pattern, Number(usernameOnly), pattern, pattern, projectId])
     return rows
   },
   async byUsername(username) {
