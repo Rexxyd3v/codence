@@ -22,3 +22,7 @@ export function usernameValue(value) {
     fail(400, 'Use 3–30 letters, numbers, or underscores for the username.')
   return username
 }
+
+export function displayNameValue(value) {
+  return field(value, 'Display name', 100)
+}

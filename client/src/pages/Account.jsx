@@ -3,8 +3,14 @@ import { Avatar, Badge, Button, Heading } from '../components/ui.jsx'
 import { prepareProfilePhoto } from '../data/profilePhoto.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 
-export function Account({ user, updateUsername, updatePhoto, resendVerification, refreshAccount, deleteAccount }) {
+export function Account({ user, updateProfile, updatePhoto, resendVerification, refreshAccount, deleteAccount }) {
   const [message, setMessage] = useState('')
+  const [displayName, setDisplayName] = useState(user.name || '')
+  const [username, setUsername] = useState(user.username || '')
+  const [displayNameBusy, setDisplayNameBusy] = useState(false)
+  const [usernameBusy, setUsernameBusy] = useState(false)
+  const [displayNameFeedback, setDisplayNameFeedback] = useState(null)
+  const [usernameFeedback, setUsernameFeedback] = useState(null)
   const [preview, setPreview] = useState('')
   const [photoError, setPhotoError] = useState('')
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -12,6 +18,26 @@ export function Account({ user, updateUsername, updatePhoto, resendVerification,
   const photoInput = useRef(null)
   const hasCustomPhoto = user.photoURL?.startsWith('data:image/')
   const hasGooglePhoto = Boolean(user.googlePhotoURL)
+  useEffect(() => {
+    setDisplayName(user.name || '')
+    setUsername(user.username || '')
+  }, [user.name, user.username])
+
+  async function saveProfileField(event, key, value, setBusy, setFeedback, successMessage) {
+    event.preventDefault()
+    setBusy(true)
+    setFeedback(null)
+    try {
+      const profile = await updateProfile({ [key]: value })
+      if (key === 'displayName') setDisplayName(profile.name)
+      if (key === 'username') setUsername(profile.username)
+      setFeedback({ type: 'success', text: successMessage })
+    } catch (error) {
+      setFeedback({ type: 'error', text: error.message || 'Could not save this profile detail.' })
+    } finally {
+      setBusy(false)
+    }
+  }
   async function pickPhoto(event) {
     const selected = event.target.files[0]
     event.target.value = ''
@@ -70,15 +96,24 @@ export function Account({ user, updateUsername, updatePhoto, resendVerification,
             </div>
           </div>
           {photoError && <p className="form-error" role="alert">{photoError}</p>}
+          <form className="profile-edit-form stack-form" onSubmit={event => saveProfileField(
+            event, 'displayName', displayName.trim(), setDisplayNameBusy, setDisplayNameFeedback, 'Workspace display name saved.'
+          )}>
+            <div>
+              <h3>Workspace display name</h3>
+              <p className="muted">This is the name teammates see beside your profile photo.</p>
+            </div>
+            <label>
+              Display name
+              <input name="displayName" value={displayName} onChange={event => setDisplayName(event.target.value)} maxLength={100} required />
+            </label>
+            <div className="actions">
+              <Button kind="primary" type="submit" disabled={displayNameBusy} busy={displayNameBusy}>Save display name</Button>
+            </div>
+            {displayNameFeedback && <p className={displayNameFeedback.type === 'error' ? 'form-error' : 'profile-feedback'} role={displayNameFeedback.type === 'error' ? 'alert' : 'status'}>{displayNameFeedback.text}</p>}
+          </form>
         </section>
-        <form
-          className="panel padded stack-form"
-          onSubmit={async event => {
-            event.preventDefault()
-            const username = new FormData(event.currentTarget).get('username')
-            if (await updateUsername(username)) setMessage('Username saved.')
-          }}
-        >
+        <section className="panel padded stack-form">
           <h2>Sign-in details</h2>
           {user.signInMethods?.length > 0 && (
             <div className="profile-sign-in-methods">
@@ -95,21 +130,32 @@ export function Account({ user, updateUsername, updatePhoto, resendVerification,
             Email
             <input value={user.email} readOnly />
           </label>
-          <label>
-            Username
-            <input
-              name="username"
-              defaultValue={user.username || ''}
-              pattern="[A-Za-z0-9_]{3,30}"
-              maxLength={30}
-              required
-            />
-          </label>
-          <div className="actions">
-            <Button kind="primary" type="submit">
-              Save username
-            </Button>
-          </div>
+          <form className="profile-edit-form stack-form" onSubmit={event => saveProfileField(
+            event, 'username', username.trim(), setUsernameBusy, setUsernameFeedback, 'Username saved.'
+          )}>
+            <div>
+              <h3>Username</h3>
+              <p className="muted">Used to sign in. Must be unique; uppercase letters are saved as lowercase.</p>
+            </div>
+            <label>
+              Username
+              <input
+                name="username"
+                value={username}
+                onChange={event => setUsername(event.target.value)}
+                pattern="[A-Za-z0-9_]{3,30}"
+                title="Use 3–30 letters, numbers, or underscores."
+                maxLength={30}
+                autoComplete="username"
+                required
+              />
+            </label>
+            <small className="muted">Use 3–30 letters, numbers, or underscores. If someone already uses it, you’ll see an error when you save.</small>
+            <div className="actions">
+              <Button kind="primary" type="submit" disabled={usernameBusy} busy={usernameBusy}>Save username</Button>
+            </div>
+            {usernameFeedback && <p className={usernameFeedback.type === 'error' ? 'form-error' : 'profile-feedback'} role={usernameFeedback.type === 'error' ? 'alert' : 'status'}>{usernameFeedback.text}</p>}
+          </form>
           {!user.emailVerified && (
             <div className="actions">
               <Button
@@ -122,7 +168,7 @@ export function Account({ user, updateUsername, updatePhoto, resendVerification,
               <Button onClick={refreshAccount}>Refresh verification</Button>
             </div>
           )}
-        </form>
+        </section>
       </div>
       {message && <p className="notice profile-status" role="status">{message}</p>}
       {deleteAccount && (

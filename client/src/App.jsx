@@ -828,13 +828,11 @@ function WorkspaceApp() {
           }}
           resendVerification={resendVerification}
           refreshAccount={refreshAccount}
-          updateUsername={username =>
-            perform(async () => {
-              await api('/me', { method: 'PATCH', body: { username } })
-              await session.refresh()
-              return true
-            })
-          }
+          updateProfile={async changes => {
+            const profile = await api('/me', { method: 'PATCH', body: changes })
+            await session.refresh(session.account, changes.displayName !== undefined)
+            return profile
+          }}
         />
       )
       break

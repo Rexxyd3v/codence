@@ -2,7 +2,7 @@ import { Router } from 'express'
 import axios from 'axios'
 import { createHash, randomUUID } from 'node:crypto'
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit'
-import { emailAddress, fail, field, usernameValue } from '../services/validation.js'
+import { displayNameValue, emailAddress, fail, field, usernameValue } from '../services/validation.js'
 import { firebaseAdmin, googlePhotoURL } from '../config/firebase.js'
 import { profilePhoto } from '../services/profilePhoto.js'
 import { passwordResetService, sendPasswordReset } from '../services/passwordReset.js'
@@ -114,11 +114,30 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
   })
 
   router.patch('/me', authenticate, async (request, response) => {
-    const username = usernameValue(request.body?.username)
+    const body = request.body || {}
+    const changes = {}
+    if (Object.hasOwn(body, 'username')) changes.username = usernameValue(body.username)
+    if (Object.hasOwn(body, 'displayName')) changes.displayName = displayNameValue(body.displayName)
+    if (!Object.keys(changes).length) fail(400, 'Choose a profile detail to update.')
     await store.syncUser(request.identity)
+    let firebaseAccount
+    if (changes.displayName !== undefined) {
+      const service = firebaseAuth()
+      try {
+        firebaseAccount = await service.getUser(request.identity.id)
+        await service.updateUser(request.identity.id, { displayName: changes.displayName })
+      } catch {
+        fail(503, 'Could not update your workspace display name. Try again.')
+      }
+    }
     try {
-      response.json(await store.updateProfile(request.identity.id, username))
+      response.json(await store.updateProfile(request.identity.id, changes))
     } catch (error) {
+      if (firebaseAccount) {
+        await firebaseAuth().updateUser(request.identity.id, {
+          displayName: firebaseAccount.displayName || request.identity.name,
+        }).catch(() => console.error('Could not restore the Firebase display name after a profile update failed.'))
+      }
       if (error.code === 'ER_DUP_ENTRY') fail(409, 'That username is already taken.')
       throw error
     }

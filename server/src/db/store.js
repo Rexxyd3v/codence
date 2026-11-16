@@ -146,8 +146,19 @@ export const store = {
     })
     return this.user(identity.id)
   },
-  async updateProfile(id, username) {
-    await database().execute('UPDATE users SET username = ? WHERE id = ?', [username, id])
+  async updateProfile(id, changes) {
+    await inTransaction(database(), async connection => {
+      if (changes.username !== undefined) {
+        await connection.execute('UPDATE users SET username = ? WHERE id = ?', [changes.username, id])
+      }
+      if (changes.displayName !== undefined) {
+        await connection.execute('UPDATE users SET name = ? WHERE id = ?', [changes.displayName, id])
+        await connection.execute(
+          'UPDATE projects SET revision = revision + 1, updated_at = updated_at WHERE id IN (SELECT project_id FROM project_members WHERE user_id = ?)',
+          [id]
+        )
+      }
+    })
     return this.user(id)
   },
   async updateProfilePhoto(id, photoURL) {

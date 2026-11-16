@@ -29,6 +29,11 @@
 .profile-status { margin-top: 14px; }
 .profile-sign-in-methods { @apply grid gap-1.5; }
 .profile-sign-in-methods strong { font-size: 13px; }
+.profile-edit-form { @apply border-t pt-4; border-color: var(--line); }
+.profile-edit-form h3 { font-size: 14px; }
+.profile-edit-form p.muted { margin-top: 3px; font-size: 12px; }
+.profile-feedback { color: #9bd6aa; font-size: 13px; }
+:root[data-theme="light"] .profile-feedback { color: #28633c; }
 .account-delete-panel { margin-top: 16px; }
 .account-delete-panel p { margin-top: 4px; font-size: 13px; }
 .account-delete-panel .button-danger { color: var(--error-ink); }
