@@ -438,8 +438,12 @@ function WorkspaceApp() {
   async function removeFile(path) {
     const base = project.files.find(file => file.path === path)?.versions[0].number
     const query = new URLSearchParams({ path, base })
-    if (!(await perform(() => changeProject('/files?' + query, 'DELETE'), 'Removing file…')))
+    const result = await perform(() => changeProject('/files?' + query, 'DELETE'), 'Removing file…')
+    if (!result) return false
+    if (result.alreadyRemoved) {
+      setNotice('File not found in the latest project. The project has been refreshed.')
       return false
+    }
     setSelectedPath('')
     go('files')
     return true
@@ -448,8 +452,12 @@ function WorkspaceApp() {
   async function removeFolder(path) {
     const prefix = path + '/'
     const query = new URLSearchParams({ path, revision: project.revision })
-    if (!(await perform(() => changeProject('/folders?' + query, 'DELETE'), 'Deleting folder…')))
+    const result = await perform(() => changeProject('/folders?' + query, 'DELETE'), 'Deleting folder…')
+    if (!result) return false
+    if (result.alreadyRemoved) {
+      setNotice('Folder not found in the latest project. The project has been refreshed.')
       return false
+    }
     setPending(current => (current?.path.startsWith(prefix) ? null : current))
     if (file?.path.startsWith(prefix)) {
       setSelectedPath('')

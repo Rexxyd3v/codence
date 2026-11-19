@@ -31,7 +31,20 @@ export async function loadNotificationAudit(connection, project) {
     updates = rows
   }
   project._notificationAudit = [...memberships, ...updates]
+  const [recent] = await connection.execute(`
+    SELECT CAST(id AS CHAR) AS id, actor_id AS actorId, action, target, details,
+      DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt
+    FROM project_audit
+    WHERE project_id = ? AND action = 'notifications.emit'
+    ORDER BY id DESC LIMIT 300
+  `, [project.id])
+  project._notificationAudit = [...memberships, ...updates, ...recent]
     .map(row => ({ ...row, details: typeof row.details === 'string' ? JSON.parse(row.details) : row.details }))
+    .reduce((rows, row) => {
+      rows.set(String(row.id), { ...rows.get(String(row.id)), ...row })
+      return rows
+    }, new Map())
+  project._notificationAudit = [...project._notificationAudit.values()]
     .sort((a, b) => BigInt(a.id) < BigInt(b.id) ? -1 : BigInt(a.id) > BigInt(b.id) ? 1 : 0)
 }
 

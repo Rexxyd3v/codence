@@ -70,6 +70,125 @@ export function projectNotifications(project, user) {
     })
   }
 
+  for (const event of project.notifications?.items || []) {
+    const actor = event.actorName || project.members.find(member => member.id === event.actorId)?.name || 'A teammate'
+    const base = {
+      id: event.id,
+      category: 'updates',
+      label: 'Project update',
+      title: '',
+      description: '',
+      detail: '',
+      date: event.date,
+      author: actor,
+      photoURL: event.photoURL,
+      icon: 'history',
+    }
+
+    if (event.action === 'invites.accept') {
+      items.push({
+        ...base,
+        label: 'Invitation accepted',
+        title: actor + ' joined the project',
+        description: 'Accepted an invitation to ' + project.name,
+        detail: 'View project members',
+        page: 'members',
+        icon: 'people',
+      })
+    } else if (event.action === 'tasks.comment') {
+      const task = project.tasks.find(entry => entry.id === event.target)
+      const comment = task?.comments?.find(entry => entry.id === event.commentId)
+      items.push({
+        ...base,
+        label: 'Task comment',
+        title: task?.title || 'Task conversation',
+        description: actor + ' commented on this task',
+        detail: comment?.content || 'Open the task to view the conversation.',
+        taskId: task?.id,
+        page: task ? undefined : 'tasks',
+        icon: 'task-button',
+      })
+    } else if (event.action === 'tasks.create' || event.action === 'tasks.update') {
+      const task = project.tasks.find(entry => entry.id === event.target)
+      items.push({
+        ...base,
+        label: event.action === 'tasks.create' ? 'Task created' : 'Task updated',
+        title: event.taskTitle || task?.title || 'Project task',
+        description: actor + (event.action === 'tasks.create' ? ' created this task' : ' updated this task'),
+        detail: task?.description || 'View the task board',
+        taskId: task?.id,
+        page: 'tasks',
+        icon: 'task-button',
+      })
+    } else if (event.action === 'tasks.delete') {
+      items.push({
+        ...base,
+        label: 'Task deleted',
+        title: event.taskTitle || 'Project task',
+        description: actor + ' deleted this task',
+        detail: 'Task ' + event.target,
+        page: 'tasks',
+        icon: 'task-button',
+      })
+    } else if (event.action === 'tasks.linkFiles') {
+      const task = project.tasks.find(entry => entry.id === event.target)
+      items.push({
+        ...base,
+        label: 'Task files updated',
+        title: task?.title || 'Project task',
+        description: actor + ' linked files to this task',
+        detail: 'View the task board',
+        taskId: task?.id,
+        page: 'tasks',
+        icon: 'task-button',
+      })
+    } else if (event.action === 'reviews.comment' || event.action === 'reviews.resolve' || event.action === 'reviews.reopen') {
+      const comment = event.commentId
+        ? project.drafts.flatMap(draft => draft.comments || [])
+          .concat(project.files.flatMap(file => file.versions.flatMap(version => version.comments || [])))
+          .find(entry => entry.id === event.commentId)
+        : null
+      const action = event.action === 'reviews.comment'
+        ? 'commented on a code review'
+        : event.action === 'reviews.resolve'
+          ? 'resolved a review comment'
+          : 'reopened a review comment'
+      items.push({
+        ...base,
+        category: 'reviews',
+        label: event.action === 'reviews.comment' ? 'Review comment' : 'Review updated',
+        title: event.target.split('/').at(-1),
+        description: actor + ' ' + action,
+        detail: comment?.content || event.target,
+        path: event.target,
+        page: 'reviews',
+        icon: 'history',
+      })
+    } else if (event.action === 'files.delete' || event.action === 'folders.delete') {
+      const folder = event.action === 'folders.delete'
+      items.push({
+        ...base,
+        label: folder ? 'Folder deleted' : 'File deleted',
+        title: event.target.split('/').at(-1),
+        description: actor + (folder ? ' deleted a folder' : ' deleted a file'),
+        detail: folder ? event.target + ' · ' + event.count + ' files' : event.target,
+        page: 'files',
+        icon: folder ? 'folder-button' : 'file-button',
+      })
+    } else if (event.action === 'members.access' || event.action === 'members.remove') {
+      const removed = event.action === 'members.remove'
+      items.push({
+        ...base,
+        label: removed ? 'Member removed' : 'Access updated',
+        title: event.targetName || 'Project member',
+        description: actor + (removed ? ' removed this member from the project' : ' updated this member’s access'),
+        detail: 'View project members',
+        page: 'members',
+        icon: 'people',
+      })
+    }
+  }
+
   const allowed = project.notifications?.allowedIds
   return Array.isArray(allowed) ? items.filter(item => allowed.includes(item.id)) : items
 }

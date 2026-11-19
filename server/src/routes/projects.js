@@ -151,6 +151,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     mutate('tasks.manage', (project, request) => {
       writeTask(project, request.body)
       const task = project.tasks.at(-1)
+      recordAudit(project, request.identity, 'tasks.create', task.id, { taskTitle: task.title })
       const paths = request.body?.linkedPaths ?? []
       if (!Array.isArray(paths)) fail(400, 'Choose valid project files.')
       if (paths.length) linkTaskFiles(project, task.id, paths)
@@ -181,7 +182,29 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     '/projects/:id/tasks/:task',
     mutate(null, (project, request) => {
       const member = projectMember(project, request.identity)
-      if (can(member, 'tasks.manage')) return writeTask(project, request.body, request.params.task)
+      if (can(member, 'tasks.manage')) {
+        const previous = project.tasks.find(entry => entry.id === request.params.task)
+        if (!previous) return writeTask(project, request.body, request.params.task)
+        const before = JSON.stringify({
+          title: previous.title,
+          description: previous.description,
+          status: previous.status,
+          assigneeId: previous.assigneeId,
+          images: previous.images,
+        })
+        writeTask(project, request.body, request.params.task)
+        const task = project.tasks.find(entry => entry.id === request.params.task)
+        const after = JSON.stringify({
+          title: task.title,
+          description: task.description,
+          status: task.status,
+          assigneeId: task.assigneeId,
+          images: task.images,
+        })
+        if (before !== after)
+          recordAudit(project, request.identity, 'tasks.update', task.id, { taskTitle: task.title })
+        return
+      }
       requirePermission(project, request.identity, 'tasks.updateAssigned')
       const task = project.tasks.find(entry => entry.id === request.params.task)
       if (!task || task.assigneeId !== request.identity.id)
@@ -189,6 +212,8 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       if (Object.keys(request.body || {}).some(key => key !== 'status'))
         fail(403, 'You can only change the task status.')
       if (!statuses.includes(request.body?.status)) fail(400, 'Choose a valid task status.')
+      if (task.status !== request.body.status)
+        recordAudit(project, request.identity, 'tasks.update', task.id, { taskTitle: task.title })
       task.status = request.body.status
     })
   )
@@ -214,14 +239,15 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     '/projects/:id/tasks/:task',
     mutate('tasks.delete', (project, request) => {
       const id = request.params.task
-      if (!project.tasks.some(task => task.id === id)) fail(404, 'Task not found.')
+      const task = project.tasks.find(entry => entry.id === id)
+      if (!task) fail(404, 'Task not found.')
       project.tasks = project.tasks.filter(task => task.id !== id)
       project.taskFileLinks = (project.taskFileLinks || []).filter(link => link.taskId !== id)
       for (const file of project.files)
         for (const version of file.versions) if (version.taskId === id) version.taskId = ''
       for (const draft of project.drafts)
         if (draft.taskId === id) Object.assign(draft, { taskId: '', submissionId: null })
-      recordAudit(project, request.identity, 'tasks.delete', id)
+      recordAudit(project, request.identity, 'tasks.delete', id, { taskTitle: task.title })
     })
   )
 
@@ -278,7 +304,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
   ))
   router.patch('/projects/:id/drafts/:draft/comments', mutate(null, (project, request) => {
     const draft = reviewDraft(project, request)
-    resolveReviewThread(project, request.identity, draft, request.body || {}, Boolean(draft.submissionId))
+    resolveReviewThread(project, request.identity, draft, request.body || {}, Boolean(draft.submissionId), true)
   }))
   router.patch('/projects/:id/files/comments', mutate(null, (project, request) =>
     resolveReviewThread(project, request.identity, reviewVersion(project, request), request.body, true)
@@ -453,7 +479,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     mutate('files.delete', (project, request) => {
       const path = filePath(request.query.path)
       const file = project.files.find(entry => entry.path === path)
-      if (!file) fail(404, 'File not found.')
+      if (!file) return { alreadyRemoved: true }
       if (file.versions[0].number !== Number(request.query.base))
         fail(409, 'The file changed. Refresh before removing it.')
       project.nextVersionByPath ||= {}
@@ -469,14 +495,15 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     '/projects/:id/folders',
     mutate('files.delete', (project, request) => {
       const path = filePath(request.query.path)
+      const prefix = path + '/'
+      const files = project.files.filter(file => file.path.startsWith(prefix))
+      if (!files.length) return { removedFiles: 0, alreadyRemoved: true }
+
       const revision = request.query.revision
       if (typeof revision !== 'string' || !/^\d+$/.test(revision))
         fail(400, 'A project revision is required.')
       if (Number(revision) !== project.revision)
         fail(409, 'The project changed. Review the folder and try again.')
-      const prefix = path + '/'
-      const files = project.files.filter(file => file.path.startsWith(prefix))
-      if (!files.length) fail(404, 'Folder not found.')
 
       project.nextVersionByPath ||= {}
       for (const file of files) {
@@ -660,7 +687,9 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
         for (const draft of project.drafts)
           if (draft.authorId === member.id) draft.submissionId = null
       }
+      const targetName = member.name
       recordAudit(project, request.identity, 'members.access', member.id, {
+        targetName,
         previous,
         next: { role, permissions: member.permissions ?? null },
       })
@@ -672,6 +701,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       const member = project.members.find(entry => entry.id === request.params.member)
       if (!member) fail(404, 'Member not found.')
       if (member.id === request.identity.id) fail(400, 'Ask another owner to remove your access.')
+      const targetName = member.name
       project.members = project.members.filter(entry => entry.id !== member.id)
       project.drafts = project.drafts.filter(entry => entry.authorId !== member.id)
       for (const draft of project.drafts)
@@ -679,6 +709,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       for (const task of project.tasks)
         if (task.assigneeId === member.id) Object.assign(task, { assigneeId: '', assignee: '' })
       recordAudit(project, request.identity, 'members.remove', member.id, {
+        targetName,
         role: member.role,
         permissions: member.permissions ?? null,
       })

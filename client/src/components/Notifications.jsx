@@ -144,6 +144,7 @@ export default function Notifications({
     close()
     if (item.draft) resumeDraft(item.draft)
     else if (item.taskId) go('task-details', { task: item.taskId })
+    else if (item.page) go(item.page)
     else openFile(item.path, 'files')
   }
 

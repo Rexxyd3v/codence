@@ -337,18 +337,36 @@ export function addReviewComment(project, identity, target, body, { submitted = 
     ...(body.anchor === undefined ? {} : { anchor: reviewAnchor(project, target, path, body.anchor, isDraft) }),
   }
   target.comments.push(comment)
-  recordAudit(project, identity, 'reviews.comment', path, { commentId: comment.id })
+  const recipientIds = isDraft
+    ? project.members
+      .filter(member => member.id === target.authorId ||
+        (target.submissionId && can(member, 'files.publish')))
+      .map(member => member.id)
+    : undefined
+  recordAudit(project, identity, 'reviews.comment', path, {
+    commentId: comment.id,
+    ...(recipientIds ? { recipientIds } : {}),
+  })
   return { commentId: comment.id }
 }
 
-export function resolveReviewThread(project, identity, target, body, submitted) {
+export function resolveReviewThread(project, identity, target, body, submitted, isDraft = false) {
   reviewAccess(project, identity, target, submitted)
   const thread = target.comments?.find(comment => comment.id === body.threadId && comment.anchor)
   if (!thread) fail(404, 'Review thread not found.')
   if (typeof body.resolved !== 'boolean') fail(400, 'Choose whether to resolve or reopen the thread.')
   if (body.resolved) thread.resolved = true
   else delete thread.resolved
-  recordAudit(project, identity, body.resolved ? 'reviews.resolve' : 'reviews.reopen', target.path || body.path, { threadId: thread.id })
+  const recipientIds = isDraft
+    ? project.members
+      .filter(member => member.id === target.authorId ||
+        (target.submissionId && can(member, 'files.publish')))
+      .map(member => member.id)
+    : undefined
+  recordAudit(project, identity, body.resolved ? 'reviews.resolve' : 'reviews.reopen', target.path || body.path, {
+    threadId: thread.id,
+    ...(recipientIds ? { recipientIds } : {}),
+  })
 }
 
 export function checkProjectSize(project) {

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { notificationAuditActions } from '../../../shared/notificationIds.mjs'
 import { fail } from './validation.js'
 
 export const permissions = [
@@ -47,5 +49,18 @@ export function editorPermissions(value = defaultEditorPermissions) {
 
 export function recordAudit(project, identity, action, target, details = {}) {
   project.auditEvents ||= []
-  project.auditEvents.push({ actorId: identity.id, action, target, details })
+  const auditDetails = notificationAuditActions.has(action)
+    ? {
+        ...details,
+        notificationId: randomUUID(),
+        actorName: identity.name,
+        photoURL: identity.photoURL || null,
+      }
+    : details
+  project.auditEvents.push({
+    actorId: identity.id,
+    action,
+    target,
+    details: auditDetails,
+  })
 }
