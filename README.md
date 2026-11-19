@@ -1,4 +1,4 @@
-# Codence
+#  Codence
 
 **A web-based code collaboration and task progress tracking system for student teams.**
 
