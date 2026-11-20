@@ -106,7 +106,41 @@
 .members-page > form + section, .overview-page > section + section,
 .overview-page > .overview-columns + section { @apply mt-4; }
 @media (max-width: 650px) { .operation-status { bottom: calc(4.5rem + env(safe-area-inset-bottom)); } }
-.mobile-brand, .mobile-nav { @apply hidden; }
+.mobile-brand, .mobile-nav, .mobile-project-switch { @apply hidden; }
+.mobile-project-switch {
+  @apply min-h-[42px] min-w-0 max-w-[210px] items-center gap-2 rounded-lg border px-2.5 py-1 text-left;
+  background: var(--soft);
+  border-color: var(--line);
+  color: var(--ink);
+  font-size: 13px;
+}
+.mobile-project-switch:hover {
+  background: var(--surface);
+  border-color: var(--muted);
+}
+.mobile-project-switch[aria-current="page"] {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+.mobile-project-info {
+  @apply grid min-w-0 flex-1 leading-tight;
+}
+.mobile-project-name {
+  @apply truncate;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.mobile-project-label {
+  color: var(--muted);
+  font-size: 10px;
+}
+.mobile-project-switch .project-initials {
+  @apply size-6 shrink-0 text-[10px] rounded;
+}
+.mobile-project-switch .icon {
+  @apply size-3 shrink-0 opacity-70;
+}
 .content { @apply mx-auto max-w-[1540px] px-8 pt-[27px] pb-11; }
 .page-heading { @apply mb-[22px] flex flex-wrap items-end justify-between gap-x-4 gap-y-3; }
 .page-heading h1 { @apply mt-1.5; overflow-wrap: anywhere; }
@@ -412,11 +446,17 @@
   .workspace { @apply block; }
   .sidebar, .breadcrumbs { @apply hidden; }
   .mobile-brand { @apply block; }
-  .topbar { @apply min-h-[66px] px-4; background: var(--side); }
+  .mobile-project-switch { @apply flex; }
+  .topbar { @apply min-h-[66px] px-4 gap-2.5; background: var(--side); }
   .topbar .brand { font-size: 25px; }
   .mobile-nav { @apply fixed inset-x-0 bottom-0 z-10 grid grid-cols-5 gap-1 px-3 pt-2.5 pb-[max(10px,env(safe-area-inset-bottom))]; background: var(--surface); }
   .mobile-nav .nav-link { @apply grid min-h-[54px] content-center justify-items-center gap-0.5 px-1; font-size: 12px; font-weight: 700; }
   .content { @apply px-4 pt-5 pb-26; }
+}
+@media (max-width: 540px) {
+  .topbar { @apply px-3 gap-2; }
+  .topbar .mobile-brand .brand-text { display: none; }
+  .mobile-project-switch { max-width: 170px; }
 }
 @media (max-width: 650px) {
   h1 { font-size: 32px; }

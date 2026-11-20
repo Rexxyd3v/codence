@@ -16,6 +16,7 @@ export default function AccountMenu({ user, signOut }) {
       </summary>
       <div className="profile-links">
         <strong>{user.name}</strong>
+        <a href="#projects">My projects</a>
         <a href="#account">Profile</a>
         <a href="#settings">Settings</a>
         <Button kind="compact" onClick={signOut}>

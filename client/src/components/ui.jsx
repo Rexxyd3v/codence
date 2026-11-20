@@ -12,7 +12,7 @@ export function Brand() {
   return (
     <span className="brand">
       <AnimatedLogo animated={false} />
-      codence
+      <span className="brand-text">codence</span>
     </span>
   )
 }

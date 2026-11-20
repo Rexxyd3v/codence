@@ -162,6 +162,20 @@ export default function Workspace({
           <a className="mobile-brand" href="#overview" aria-label="Codence overview">
             <Brand />
           </a>
+          <a
+            href="#projects"
+            className="mobile-project-switch"
+            aria-label={`Workspace: ${project.name}. Switch project`}
+            title={`Workspace: ${project.name} (Switch project)`}
+            aria-current={page === 'projects' ? 'page' : undefined}
+          >
+            <span className="project-initials">{initials(project.name)}</span>
+            <span className="mobile-project-info">
+              <strong className="mobile-project-name">{project.name}</strong>
+              <small className="mobile-project-label">Workspace</small>
+            </span>
+            <Icon name="down" />
+          </a>
           <div className="topbar-actions">
             <Notifications
               key={(user.id || user.email) + ':' + project.id + ':' + (project.notifications?.membershipKey || '')}
