@@ -44,6 +44,7 @@ export async function deleteAccountRecords(connection, id) {
       ownedProjects: blocked,
     })
 
+    
   for (const project of projects) {
     try {
       await connection.execute(
