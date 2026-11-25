@@ -14,11 +14,32 @@ import {
 import { recordNotificationEvents } from '../services/notifications.js'
 import { firebaseAdmin } from '../config/firebase.js'
 import { deleteAccount, withAccountLock } from './accountDeletion.js'
+import {
+  AUDIT_CONTRIBUTION_ACTIONS,
+  dateRangeForYear,
+  primaryLanguageForPaths,
+  summarizeContributions,
+} from '../services/contributions.js'
 
 function projectKey(value) {
   const text = String(value)
   const numeric = /^[1-9]\d{0,9}$/.test(text) && Number(text) <= 4_294_967_295
   return { column: numeric ? 'id' : 'legacy_id', value: numeric ? Number(text) : text }
+}
+
+let visibilityColumnReady = false
+async function hasVisibilityColumn(pool = database()) {
+  if (visibilityColumnReady) return true
+  try {
+    const [cols] = await pool.query("SHOW COLUMNS FROM projects LIKE 'visibility'")
+    if (cols.length > 0) {
+      visibilityColumnReady = true
+      return true
+    }
+  } catch {
+    return false
+  }
+  return false
 }
 
 async function projectDatabaseReady() {
@@ -226,10 +247,12 @@ export const store = {
   },
   async list(id) {
     await projectDatabaseReady()
+    const hasVis = await hasVisibilityColumn()
+    const visSelect = hasVis ? ', p.visibility' : ''
     return inTransaction(database(), async connection => {
       const [rows] = await connection.execute(
         `
-          SELECT p.id, p.legacy_id, p.name, p.description, p.revision, p.next_task_number
+          SELECT p.id, p.legacy_id, p.name, p.description, p.revision, p.next_task_number${visSelect}
           FROM projects p
           JOIN project_members m ON m.project_id = p.id
           WHERE m.user_id = ?
@@ -244,10 +267,12 @@ export const store = {
   },
   async get(id) {
     await projectDatabaseReady()
+    const hasVis = await hasVisibilityColumn()
+    const visSelect = hasVis ? ', visibility' : ''
     const key = projectKey(id)
     return inTransaction(database(), async connection => {
       const [rows] = await connection.execute(
-        `SELECT ${projectColumns} FROM projects WHERE ${key.column} = ?`,
+        `SELECT ${projectColumns}${visSelect} FROM projects WHERE ${key.column} = ?`,
         [key.value]
       )
       return rows[0] && loadProject(connection, rows[0])
@@ -255,25 +280,33 @@ export const store = {
   },
   async revision(id, userId) {
     await projectDatabaseReady()
+    const hasVis = await hasVisibilityColumn()
     const key = projectKey(id)
     const [rows] = await database().execute(
       `
         SELECT p.revision
         FROM projects p
-        JOIN project_members m ON m.project_id = p.id
-        WHERE p.${key.column} = ? AND m.user_id = ?
+        LEFT JOIN project_members m ON m.project_id = p.id AND m.user_id = ?
+        WHERE p.${key.column} = ? AND (m.user_id IS NOT NULL${hasVis ? " OR p.visibility = 'public'" : ''})
       `,
-      [key.value, userId]
+      [userId, key.value]
     )
     return rows[0]?.revision
   },
   async create(project) {
     await projectDatabaseReady()
+    const hasVis = await hasVisibilityColumn()
+    const visibility = project.visibility === 'public' ? 'public' : 'private'
     const id = await inTransaction(database(), async connection => {
-      const [result] = await connection.execute(
-        'INSERT INTO projects (name, description) VALUES (?, ?)',
-        [project.name, project.description]
-      )
+      const [result] = hasVis
+        ? await connection.execute(
+            'INSERT INTO projects (name, description, visibility) VALUES (?, ?, ?)',
+            [project.name, project.description, visibility]
+          )
+        : await connection.execute(
+            'INSERT INTO projects (name, description) VALUES (?, ?)',
+            [project.name, project.description]
+          )
       const id = String(result.insertId)
       await saveProjectRows(connection, { ...project, id })
       return id
@@ -282,10 +315,12 @@ export const store = {
   },
   async change(id, operation, identity) {
     await projectDatabaseReady()
+    const hasVis = await hasVisibilityColumn()
+    const visSelect = hasVis ? ', visibility' : ''
     const key = projectKey(id)
     return inTransaction(database(), async connection => {
       const [rows] = await connection.execute(
-        `SELECT ${projectColumns} FROM projects WHERE ${key.column} = ? FOR UPDATE`,
+        `SELECT ${projectColumns}${visSelect} FROM projects WHERE ${key.column} = ? FOR UPDATE`,
         [key.value]
       )
       if (!rows.length) fail(404, 'Project not found.')
@@ -298,17 +333,231 @@ export const store = {
       else {
         project.revision = (project.revision || 0) + 1
         await saveProjectRows(connection, project, previous)
-        await connection.execute(
-          `
-            UPDATE projects
-            SET name = ?, description = ?, revision = ?, next_task_number = ?
-            WHERE id = ?
-          `,
-          [project.name, project.description, project.revision, project.nextTaskNumber, project.id]
-        )
+        if (hasVis) {
+          const visibility = project.visibility === 'public' ? 'public' : 'private'
+          await connection.execute(
+            `
+              UPDATE projects
+              SET name = ?, description = ?, visibility = ?, revision = ?, next_task_number = ?
+              WHERE id = ?
+            `,
+            [project.name, project.description, visibility, project.revision, project.nextTaskNumber, project.id]
+          )
+        } else {
+          await connection.execute(
+            `
+              UPDATE projects
+              SET name = ?, description = ?, revision = ?, next_task_number = ?
+              WHERE id = ?
+            `,
+            [project.name, project.description, project.revision, project.nextTaskNumber, project.id]
+          )
+        }
         await loadNotificationAudit(connection, project)
       }
       return { project, result }
     })
+  },
+  async searchUsers(query, limit = 12) {
+    const pool = database()
+    const hasVis = await hasVisibilityColumn(pool)
+    const raw = String(query || '').trim().replace(/^@/, '')
+    const escaped = raw.replace(/[!%_]/g, ch => '!' + ch)
+    const pattern = escaped ? `%${escaped}%` : '%'
+    const publicCountSql = hasVis
+      ? `(SELECT COUNT(*) FROM projects p JOIN project_members pm ON pm.project_id = p.id WHERE pm.user_id = u.id AND p.visibility = 'public')`
+      : '0'
+    const [rows] = await pool.execute(
+      `
+        SELECT
+          u.id,
+          u.name,
+          u.username,
+          u.photo_url AS photoURL,
+          ${publicCountSql} AS publicProjects
+        FROM users u
+        WHERE u.name LIKE ? ESCAPE '!' OR u.username LIKE ? ESCAPE '!'
+        ORDER BY u.name, u.id
+        LIMIT ?
+      `,
+      [pattern, pattern, limit]
+    )
+    return rows.map(row => ({
+      id: row.id,
+      name: row.name,
+      username: row.username || null,
+      photoURL: row.photoURL || null,
+      publicProjects: Number(row.publicProjects) || 0,
+    }))
+  },
+  async publicProfile(targetUserId, yearParam, viewerId) {
+    const pool = database()
+    const [userRows] = await pool.execute(
+      'SELECT id, name, username, photo_url AS photoURL FROM users WHERE id = ? LIMIT 1',
+      [targetUserId]
+    )
+    if (!userRows.length) fail(404, 'User not found.')
+    const target = userRows[0]
+    const contrib = await this.contributions(targetUserId, yearParam, { viewerId })
+    return {
+      user: {
+        id: target.id,
+        name: target.name,
+        username: target.username || null,
+        photoURL: target.photoURL || null,
+      },
+      isSelf: viewerId === targetUserId,
+      ...contrib,
+    }
+  },
+  async contributions(userId, yearParam, { viewerId } = {}) {
+    await projectDatabaseReady()
+    const range = dateRangeForYear(yearParam)
+    const placeholders = AUDIT_CONTRIBUTION_ACTIONS.map(() => '?').join(', ')
+    const pool = database()
+    const hasVis = await hasVisibilityColumn(pool)
+    const isSelf = !viewerId || viewerId === userId
+    const visibilityFilter = isSelf
+      ? ''
+      : hasVis
+        ? ` AND (p.visibility = 'public' OR EXISTS (SELECT 1 FROM project_members vpm WHERE vpm.project_id = p.id AND vpm.user_id = ?))`
+        : ` AND EXISTS (SELECT 1 FROM project_members vpm WHERE vpm.project_id = p.id AND vpm.user_id = ?)`
+    const visArgs = isSelf ? [] : [viewerId]
+    const visSelect = hasVis ? ', p.visibility' : ''
+
+    const [versionRows] = await pool.execute(
+      `
+        SELECT
+          CONCAT('fv:', fv.project_id, ':', fv.path, ':', fv.version_number) AS id,
+          fv.project_id AS projectId,
+          p.name AS projectName,
+          'files.publish' AS action,
+          fv.path AS target,
+          JSON_OBJECT('version', fv.version_number, 'note', fv.note) AS details,
+          LEFT(fv.published_at, 10) AS date,
+          fv.published_at AS timestamp
+        FROM file_versions fv
+        JOIN projects p ON p.id = fv.project_id
+        JOIN project_members pm ON pm.project_id = fv.project_id AND pm.user_id = ?
+        WHERE fv.author_id = ?
+          AND LEFT(fv.published_at, 10) >= ?
+          AND LEFT(fv.published_at, 10) <= ?${visibilityFilter}
+        ORDER BY fv.published_at DESC
+        LIMIT 2000
+      `,
+      [userId, userId, range.startDate, range.endDate, ...visArgs]
+    )
+
+    const [auditRows] = await pool.execute(
+      `
+        SELECT
+          CONCAT('au:', a.id) AS id,
+          a.project_id AS projectId,
+          COALESCE(p.name, 'Deleted project') AS projectName,
+          a.action,
+          a.target,
+          a.details,
+          DATE_FORMAT(a.created_at, '%Y-%m-%d') AS date,
+          DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS timestamp
+        FROM project_audit a
+        JOIN projects p ON p.id = a.project_id
+        WHERE a.actor_id = ?
+          AND a.action IN (${placeholders})
+          AND a.created_at >= ?
+          AND a.created_at <= ?${visibilityFilter}
+        ORDER BY a.created_at DESC
+        LIMIT 2000
+      `,
+      [userId, ...AUDIT_CONTRIBUTION_ACTIONS, range.startSql, range.endSql, ...visArgs]
+    )
+
+    const combinedRows = [...versionRows, ...auditRows].sort((a, b) =>
+      String(b.timestamp || '').localeCompare(String(a.timestamp || ''))
+    )
+
+    const [auditYearRows] = await pool.execute(
+      `
+        SELECT DISTINCT YEAR(a.created_at) AS year
+        FROM project_audit a
+        JOIN projects p ON p.id = a.project_id
+        WHERE a.actor_id = ?
+          AND a.action IN (${placeholders})${visibilityFilter}
+      `,
+      [userId, ...AUDIT_CONTRIBUTION_ACTIONS, ...visArgs]
+    )
+
+    const [versionYearRows] = await pool.execute(
+      `
+        SELECT DISTINCT CAST(LEFT(fv.published_at, 4) AS UNSIGNED) AS year
+        FROM file_versions fv
+        JOIN projects p ON p.id = fv.project_id
+        JOIN project_members pm ON pm.project_id = fv.project_id AND pm.user_id = ?
+        WHERE fv.author_id = ?${visibilityFilter}
+      `,
+      [userId, userId, ...visArgs]
+    )
+
+    const yearsSet = new Set([range.currentYear])
+    for (const row of [...auditYearRows, ...versionYearRows]) {
+      const y = Number(row.year)
+      if (Number.isInteger(y) && y >= 2000 && y <= 2100) yearsSet.add(y)
+    }
+    const years = [...yearsSet].sort((a, b) => b - a)
+
+    const [projectRows] = await pool.execute(
+      `
+        SELECT
+          p.id,
+          p.name,
+          p.description,
+          pm.role${visSelect},
+          (SELECT COUNT(*) FROM files f WHERE f.project_id = p.id) AS fileCount,
+          (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS taskCount
+        FROM projects p
+        JOIN project_members pm ON pm.project_id = p.id
+        WHERE pm.user_id = ?${visibilityFilter}
+        ORDER BY p.updated_at DESC
+        LIMIT 6
+      `,
+      [userId, ...visArgs]
+    )
+
+    const filesByProject = new Map()
+    if (projectRows.length) {
+      const projectIds = projectRows.map(row => row.id)
+      const idPlaceholders = projectIds.map(() => '?').join(', ')
+      const [fileRows] = await pool.execute(
+        `SELECT project_id AS projectId, path FROM files WHERE project_id IN (${idPlaceholders})`,
+        projectIds
+      )
+      for (const file of fileRows) {
+        const key = String(file.projectId)
+        if (!filesByProject.has(key)) filesByProject.set(key, [])
+        filesByProject.get(key).push(file.path)
+      }
+    }
+
+    const projects = projectRows.map(row => ({
+      id: String(row.id),
+      name: row.name,
+      description: row.description,
+      role: row.role,
+      visibility: row.visibility === 'public' ? 'public' : 'private',
+      fileCount: Number(row.fileCount) || 0,
+      taskCount: Number(row.taskCount) || 0,
+      language: primaryLanguageForPaths(filesByProject.get(String(row.id)) || []),
+    }))
+
+    const summary = summarizeContributions(combinedRows, range)
+
+    return {
+      mode: range.mode,
+      year: range.year,
+      startDate: range.startDate,
+      endDate: range.endDate,
+      years,
+      projects,
+      ...summary,
+    }
   },
 }

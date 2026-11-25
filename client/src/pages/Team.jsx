@@ -114,10 +114,11 @@ function EditAccess({ member, save, close }) {
   )
 }
 
-export function Members({ project, go, user, manage }) {
+export function Members({ project, go, user, manage, openUserProfile, updateVisibility }) {
   const [editing, setEditing] = useState(false)
   const [memberId, setMemberId] = useState(null)
   const [confirmation, setConfirmation] = useState(null)
+  const [visibilityBusy, setVisibilityBusy] = useState(false)
   const selected = project.members.find(member => member.id === memberId)
   return (
     <div className="members-page">
@@ -162,10 +163,22 @@ export function Members({ project, go, user, manage }) {
               {project.members.map(member => (
                 <tr key={member.email}>
                   <td>
-                    <span className="actions">
-                      <Avatar name={member.name} photoURL={member.photoURL} />
-                      <strong>{member.name}</strong>
-                    </span>
+                    {openUserProfile && member.id ? (
+                      <button
+                        type="button"
+                        className="member-profile-link"
+                        onClick={() => openUserProfile(member.id)}
+                        title={`View ${member.name}'s profile`}
+                      >
+                        <Avatar name={member.name} photoURL={member.photoURL} />
+                        <strong>{member.name}</strong>
+                      </button>
+                    ) : (
+                      <span className="actions">
+                        <Avatar name={member.name} photoURL={member.photoURL} />
+                        <strong>{member.name}</strong>
+                      </span>
+                    )}
                   </td>
                   <td>{member.email}</td>
                   <td>
@@ -227,9 +240,35 @@ export function Members({ project, go, user, manage }) {
       )}
       {manage && (
         <section className="panel padded stack-form">
-          <h2>Project settings</h2>
+          <div className="panel-heading">
+            <div>
+              <h2>Project settings</h2>
+              <p className="muted">
+                {project.visibility === 'public'
+                  ? 'Public: visible on member profiles and readable by any Codence user.'
+                  : 'Private: only invited project members can view or contribute.'}
+              </p>
+            </div>
+            <Badge>{project.visibility === 'public' ? 'Public' : 'Private'}</Badge>
+          </div>
           <div className="actions">
             <Button onClick={() => setEditing(!editing)}>Edit project</Button>
+            {updateVisibility && (
+              <Button
+                disabled={visibilityBusy}
+                busy={visibilityBusy}
+                onClick={async () => {
+                  setVisibilityBusy(true)
+                  try {
+                    await updateVisibility(project.visibility === 'public' ? 'private' : 'public')
+                  } finally {
+                    setVisibilityBusy(false)
+                  }
+                }}
+              >
+                {project.visibility === 'public' ? 'Make private' : 'Make public'}
+              </Button>
+            )}
             <Button onClick={() => setConfirmation({ type: 'project' })}>
               Delete project
             </Button>
@@ -505,7 +544,7 @@ export function Projects({ projects, go, selectProject }) {
         )}
         {projects.map(project => (
           <section className="panel padded project-card" key={project.id}>
-            <Badge>Private workspace</Badge>
+            <Badge>{project.visibility === 'public' ? 'Public project' : 'Private workspace'}</Badge>
             <h2>{project.name}</h2>
             <p className="muted">{project.description}</p>
             <div className="actions muted">
@@ -553,7 +592,7 @@ export function ProjectForm({ go, createProject }) {
     }
     setBusy(true)
     try {
-      await createProject(name, fields.get('description').trim())
+      await createProject(name, fields.get('description').trim(), fields.get('visibility') || 'private')
     } finally {
       setBusy(false)
     }
@@ -564,7 +603,7 @@ export function ProjectForm({ go, createProject }) {
       <Heading
         label="Your workspace"
         title="Create project"
-        description="Start a private space for your group’s code and tasks."
+        description="Start a private or public space for your group’s code and tasks."
       >
         <Button icon="back" onClick={() => go('projects')}>
           Back to projects
@@ -585,6 +624,13 @@ export function ProjectForm({ go, createProject }) {
             />
           </label>
         </div>
+        <label>
+          Visibility
+          <select name="visibility" defaultValue="private">
+            <option value="private">Private — only invited members can access</option>
+            <option value="public">Public — visible on profiles and readable by Codence users</option>
+          </select>
+        </label>
         {error && (
           <p className="form-error" role="alert">
             {error}

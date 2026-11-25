@@ -16,6 +16,7 @@ import { selectedLines } from '../../shared/selectedLines.mjs'
 import { assistantHistory } from '../../shared/assistantHistory.mjs'
 import { useProjectSync } from './hooks/useProjectSync.js'
 import { Account, JoinProject } from './pages/Account.jsx'
+import UserProfile from './pages/UserProfile.jsx'
 import Settings from './pages/Settings.jsx'
 import WorkspaceLoading from './components/WorkspaceLoading.jsx'
 import { Button, OperationBusy, Spinner } from './components/ui.jsx'
@@ -380,9 +381,9 @@ function WorkspaceApp() {
     go('overview')
   }
 
-  async function createProject(name, description) {
+  async function createProject(name, description, visibility = 'private') {
     const next = await perform(
-      () => api('/projects', { method: 'POST', body: { name, description } }),
+      () => api('/projects', { method: 'POST', body: { name, description, visibility } }),
       'Creating project…'
     )
     if (next) {
@@ -473,6 +474,25 @@ function WorkspaceApp() {
   const loadInvitation = useCallback((invitation, signal) => request('/projects/' + invitation.id + '/invites/preview', {
     account: session.account, method: 'POST', body: { token: invitation.token }, signal,
   }), [session.account])
+
+  const loadContributions = useCallback((year, signal) => request('/me/contributions?year=' + encodeURIComponent(year || 'last'), {
+    account: session.account, signal,
+  }), [session.account])
+
+  const searchUsers = useCallback((query, signal) => request('/users/search?q=' + encodeURIComponent(query || ''), {
+    account: session.account, signal,
+  }), [session.account])
+
+  const loadUserProfile = useCallback((userId, year, signal) => request(
+    '/users/' + encodeURIComponent(userId) + '/profile?year=' + encodeURIComponent(year || 'last'),
+    { account: session.account, signal }
+  ), [session.account])
+
+  function openUserProfile(targetId) {
+    if (!targetId) return
+    if (targetId === user?.id) go('account')
+    else go('profile', { user: targetId })
+  }
 
   async function invite(member) {
     return changeProject('/invites', 'POST', member)
@@ -825,6 +845,12 @@ function WorkspaceApp() {
       screen = (
         <Account
           user={user}
+          projects={projects}
+          selectProject={selectProject}
+          go={go}
+          loadContributions={loadContributions}
+          searchUsers={searchUsers}
+          openUserProfile={openUserProfile}
           deleteAccount={deleteAccount}
           updatePhoto={photoURL => {
             return perform(async () => {
@@ -841,6 +867,17 @@ function WorkspaceApp() {
             await session.refresh(session.account, changes.displayName !== undefined)
             return profile
           }}
+        />
+      )
+      break
+    case 'profile':
+      screen = (
+        <UserProfile
+          targetUserId={route.params.get('user')}
+          currentUserId={user.id}
+          loadUserProfile={loadUserProfile}
+          selectProject={selectProject}
+          go={go}
         />
       )
       break
@@ -1006,6 +1043,21 @@ function WorkspaceApp() {
           project={project}
           go={go}
           user={user}
+          openUserProfile={openUserProfile}
+          updateVisibility={
+            project.canManage
+              ? visibility =>
+                  perform(
+                    () =>
+                      changeProject('', 'PATCH', {
+                        name: project.name,
+                        description: project.description,
+                        visibility,
+                      }),
+                    visibility === 'public' ? 'Making project public…' : 'Making project private…'
+                  )
+              : null
+          }
           manage={
             project.canManage
               ? {

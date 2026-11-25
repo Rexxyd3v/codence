@@ -156,6 +156,7 @@ export async function loadProject(connection, row, summary = false) {
     ...(row.legacy_id ? { legacyId: row.legacy_id } : {}),
     name: row.name,
     description: row.description,
+    visibility: row.visibility === 'public' ? 'public' : 'private',
     revision: row.revision,
     nextTaskNumber: row.next_task_number,
     members: members.map(readPermissions),

@@ -1,9 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
-import { Avatar, Badge, Button, Heading } from '../components/ui.jsx'
+import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
 import { prepareProfilePhoto } from '../data/profilePhoto.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import ContributionGraph from '../components/ContributionGraph.jsx'
 
-export function Account({ user, updateProfile, updatePhoto, resendVerification, refreshAccount, deleteAccount }) {
+export function Account({
+  user,
+  projects = [],
+  selectProject,
+  go,
+  loadContributions,
+  searchUsers,
+  openUserProfile,
+  updateProfile,
+  updatePhoto,
+  resendVerification,
+  refreshAccount,
+  deleteAccount,
+}) {
+  const [tab, setTab] = useState('overview')
+  const [selectedYear, setSelectedYear] = useState('last')
+  const [contribState, setContribState] = useState({ loading: true, data: null, error: '' })
+  const [peopleQuery, setPeopleQuery] = useState('')
+  const [peopleResults, setPeopleResults] = useState({ loading: false, users: [], error: '' })
   const [message, setMessage] = useState('')
   const [displayName, setDisplayName] = useState(user.name || '')
   const [username, setUsername] = useState(user.username || '')
@@ -22,6 +41,74 @@ export function Account({ user, updateProfile, updatePhoto, resendVerification, 
     setDisplayName(user.name || '')
     setUsername(user.username || '')
   }, [user.name, user.username])
+
+  useEffect(() => {
+    if (!loadContributions) {
+      setContribState({ loading: false, data: null, error: '' })
+      return
+    }
+    const controller = new AbortController()
+    setContribState(prev => ({ loading: true, data: prev.data, error: '' }))
+    loadContributions(selectedYear, controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) setContribState({ loading: false, data, error: '' })
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) {
+          setContribState(prev => ({
+            loading: false,
+            data: prev.data,
+            error: error.message || 'Could not load contribution activity.',
+          }))
+        }
+      })
+    return () => controller.abort()
+  }, [loadContributions, selectedYear])
+
+  useEffect(() => {
+    if (tab !== 'people' || !searchUsers) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      setPeopleResults(prev => ({ ...prev, loading: true, error: '' }))
+      searchUsers(peopleQuery, controller.signal)
+        .then(data => {
+          if (!controller.signal.aborted) {
+            setPeopleResults({ loading: false, users: data.users || [], error: '' })
+          }
+        })
+        .catch(error => {
+          if (!controller.signal.aborted) {
+            setPeopleResults({
+              loading: false,
+              users: [],
+              error: error.message || 'Could not search users.',
+            })
+          }
+        })
+    }, peopleQuery ? 200 : 0)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [tab, peopleQuery, searchUsers])
+
+  function openProject(projectId) {
+    if (selectProject) selectProject(projectId)
+    if (go) go('overview')
+  }
+
+  const profileProjects = contribState.data?.projects || projects.slice(0, 6).map(item => ({
+    id: item.id,
+    name: item.name,
+    description: item.description,
+    role: item.members?.find(member => member.id === user.id)?.role || 'Member',
+    fileCount: item.files?.length || 0,
+    taskCount: item.tasks?.length || 0,
+    language: null,
+  }))
+  const totalProjects = projects.length || profileProjects.length
+  const totalContributions = contribState.data?.total ?? 0
+  const currentStreak = contribState.data?.streak?.current ?? 0
 
   async function saveProfileField(event, key, value, setBusy, setFeedback, successMessage) {
     event.preventDefault()
@@ -61,13 +148,197 @@ export function Account({ user, updateProfile, updatePhoto, resendVerification, 
     } finally { setPhotoBusy(false) }
   }
   return (
-    <>
-      <Heading
-        label="Your account"
-        title="Profile"
-        description="Manage your profile photo and sign-in details."
-      />
-      <div className="form-grid">
+    <div className="profile-page">
+      <section className="panel profile-hero" aria-label="Profile summary">
+        <div className="profile-identity">
+          <div className="profile-hero-avatar">
+            <Avatar name={user.name} photoURL={preview || user.photoURL} />
+          </div>
+          <div className="profile-identity-meta">
+            <div className="profile-identity-name">
+              <h1>{user.name}</h1>
+              {user.username && <span className="profile-handle">@{user.username}</span>}
+            </div>
+            <div className="profile-email-row">
+              <span>{user.email}</span>
+              {user.emailVerified && <Badge>Verified</Badge>}
+            </div>
+          </div>
+        </div>
+        <div className="profile-hero-stats">
+          <div className="profile-stat-pill">
+            <strong>{totalProjects}</strong>
+            <span>Projects</span>
+          </div>
+          <div className="profile-stat-pill">
+            <strong>{totalContributions}</strong>
+            <span>Contributions</span>
+          </div>
+          <div className="profile-stat-pill">
+            <strong>{currentStreak}d</strong>
+            <span>Current streak</span>
+          </div>
+          <Button
+            kind={tab === 'settings' ? 'primary' : 'soft'}
+            icon="settings"
+            onClick={() => setTab(prev => (prev === 'overview' ? 'settings' : 'overview'))}
+          >
+            {tab === 'overview' ? 'Edit profile' : 'Back to overview'}
+          </Button>
+        </div>
+      </section>
+
+      <div className="profile-tabs" role="tablist" aria-label="Profile sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'overview'}
+          className="profile-tab"
+          onClick={() => setTab('overview')}
+        >
+          <Icon name="home" />
+          Overview
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'people'}
+          className="profile-tab"
+          onClick={() => setTab('people')}
+        >
+          <Icon name="people" />
+          Find people
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'settings'}
+          className="profile-tab"
+          onClick={() => setTab('settings')}
+        >
+          <Icon name="settings" />
+          Account settings
+        </button>
+      </div>
+
+      {tab === 'people' ? (
+        <section className="panel padded stack-form" aria-label="Find Codence users">
+          <div>
+            <h2>Find people on Codence</h2>
+            <p className="muted">Search by name or @username to view public projects and contribution maps.</p>
+          </div>
+          <label>
+            Search users
+            <input
+              type="search"
+              value={peopleQuery}
+              onChange={event => setPeopleQuery(event.target.value)}
+              placeholder="Search name or @username…"
+              maxLength={80}
+            />
+          </label>
+          {peopleResults.error && <p className="form-error" role="alert">{peopleResults.error}</p>}
+          {peopleResults.loading && <p className="muted" role="status">Searching…</p>}
+          {!peopleResults.loading && peopleResults.users.length === 0 ? (
+            <p className="muted">No matching Codence users found.</p>
+          ) : (
+            <div className="profile-people-grid">
+              {peopleResults.users.map(person => (
+                <button
+                  key={person.id}
+                  type="button"
+                  className="profile-person-card"
+                  onClick={() => openUserProfile && openUserProfile(person.id)}
+                >
+                  <Avatar name={person.name} photoURL={person.photoURL} />
+                  <div className="profile-person-meta">
+                    <div className="profile-person-name">
+                      <strong>{person.name}</strong>
+                      {person.id === user.id && <Badge>You</Badge>}
+                    </div>
+                    <span className="profile-handle">
+                      {person.username ? `@${person.username}` : 'Codence member'}
+                    </span>
+                    <small className="muted">
+                      {person.publicProjects} public {person.publicProjects === 1 ? 'project' : 'projects'}
+                    </small>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : tab === 'overview' ? (
+        <>
+          <section aria-label="Projects">
+            <div className="profile-section-header">
+              <h2>Projects</h2>
+              {go && (
+                <Button kind="soft" className="button-compact" onClick={() => go('projects')}>
+                  View all projects
+                </Button>
+              )}
+            </div>
+            {profileProjects.length === 0 ? (
+              <div className="panel padded">
+                <p className="muted">You haven’t joined any projects yet. Create or join a project to see it here.</p>
+              </div>
+            ) : (
+              <div className="profile-projects-grid">
+                {profileProjects.map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="profile-project-card"
+                    onClick={() => openProject(item.id)}
+                  >
+                    <div className="profile-project-top">
+                      <div className="profile-project-title">
+                        <span className="profile-project-name">
+                          <Icon name="folder" />
+                          <span>{item.name}</span>
+                        </span>
+                        <div className="actions">
+                          <Badge>{item.visibility === 'public' ? 'Public' : 'Private'}</Badge>
+                          <Badge>{item.role}</Badge>
+                        </div>
+                      </div>
+                      <p className="profile-project-desc">
+                        {item.description || 'Collaborative student workspace on Codence.'}
+                      </p>
+                    </div>
+                    <div className="profile-project-meta">
+                      {item.language && (
+                        <span className="profile-lang">
+                          <span
+                            className="profile-lang-dot"
+                            style={{ backgroundColor: item.language.color }}
+                            aria-hidden="true"
+                          />
+                          {item.language.name}
+                        </span>
+                      )}
+                      <span>{item.fileCount} {item.fileCount === 1 ? 'file' : 'files'}</span>
+                      <span>{item.taskCount} {item.taskCount === 1 ? 'task' : 'tasks'}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <ContributionGraph
+            data={contribState.data}
+            loading={contribState.loading}
+            error={contribState.error}
+            selectedYear={selectedYear}
+            onSelectYear={setSelectedYear}
+            onSelectProject={openProject}
+          />
+        </>
+      ) : (
+        <>
+          <div className="form-grid">
         <section className="panel padded stack-form">
           <h2>Profile photo</h2>
           <div className="profile-photo-details">
@@ -183,7 +454,9 @@ export function Account({ user, updateProfile, updatePhoto, resendVerification, 
         </section>
       )}
       {showDelete && <AccountDeletionDialog user={user} remove={deleteAccount} dismiss={() => setShowDelete(false)} />}
-    </>
+        </>
+      )}
+    </div>
   )
 }
 

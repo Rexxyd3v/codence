@@ -113,6 +113,31 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     response.json({ ...profile, emailVerified: request.identity.emailVerified })
   })
 
+  router.get('/me/contributions', authenticate, async (request, response) => {
+    const rawYear = request.query?.year
+    const year = typeof rawYear === 'string' && /^\d{4}$/.test(rawYear) ? rawYear : 'last'
+    if (year !== 'last') {
+      const numeric = Number(year)
+      if (numeric < 2000 || numeric > 2100) fail(400, 'Choose a valid year.')
+    }
+    response.json(await store.contributions(request.identity.id, year))
+  })
+
+  router.get('/users/search', authenticate, async (request, response) => {
+    const query = typeof request.query?.q === 'string' ? request.query.q.slice(0, 80) : ''
+    response.json({ users: await store.searchUsers(query) })
+  })
+
+  router.get('/users/:id/profile', authenticate, async (request, response) => {
+    const rawYear = request.query?.year
+    const year = typeof rawYear === 'string' && /^\d{4}$/.test(rawYear) ? rawYear : 'last'
+    if (year !== 'last') {
+      const numeric = Number(year)
+      if (numeric < 2000 || numeric > 2100) fail(400, 'Choose a valid year.')
+    }
+    response.json(await store.publicProfile(request.params.id, year, request.identity.id))
+  })
+
   router.patch('/me', authenticate, async (request, response) => {
     const body = request.body || {}
     const changes = {}

@@ -22,6 +22,31 @@ export function canViewDraft(draft, member, identity) {
 }
 
 export function publicProject(project, identity) {
+  if (!project) fail(404, 'Project not found.')
+  const isMember = project.members?.some(entry => entry.id === identity.id)
+  if (!isMember && project.visibility === 'public') {
+    const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, _notificationAudit, ...data } = project
+    return {
+      ...data,
+      isPublicPreview: true,
+      tasks: data.tasks.map(({ images, ...task }) => ({
+        ...task,
+        ...(images?.length && { imageIds: images.map(image => image.id) }),
+      })),
+      files: data.files.map(file => ({
+        ...file,
+        versions: file.versions.map(version => version.comments?.some(comment => comment.anchor?.revision)
+          ? { ...version, lineRevision: lineRevision(version.content, file.path) }
+          : version),
+      })),
+      notifications: [],
+      access: [],
+      eligibleReviewerIds: [],
+      members: data.members.map(({ permissions, email, ...entry }) => entry),
+      drafts: [],
+      invites: [],
+    }
+  }
   const member = projectMember(project, identity)
   const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, _notificationAudit, ...data } = project
   const drafts = data.drafts.filter(draft => canViewDraft(draft, member, identity))
@@ -64,15 +89,22 @@ export function publicProject(project, identity) {
 }
 
 export function projectFields(body) {
-  return {
+  const fields = {
     name: field(body?.name, 'Project name', 80),
     description: field(body?.description, 'Description', 300, false),
   }
+  if (body?.visibility !== undefined) {
+    if (!['private', 'public'].includes(body.visibility))
+      fail(400, 'Choose private or public visibility.')
+    fields.visibility = body.visibility
+  }
+  return fields
 }
 
 export function createProject(body, identity) {
   return {
     id: null,
+    visibility: 'private',
     ...projectFields(body),
     members: [{ ...identity, role: 'Owner' }],
     files: [],
