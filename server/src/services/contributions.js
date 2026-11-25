@@ -168,7 +168,7 @@ export function summarizeContributions(rows, { startDate, endDate }) {
     if (activity.length < 80) {
       activity.push({
         id: String(row.id),
-        projectId: String(row.projectId),
+        projectId: row.projectId ? String(row.projectId) : null,
         projectName: row.projectName,
         action: row.action,
         category,

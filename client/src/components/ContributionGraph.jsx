@@ -86,6 +86,11 @@ function levelForCount(count, maxCount) {
 }
 
 function describeActivity(item) {
+  if (!item.projectId) {
+    if (item.category === 'code') return { verb: 'Published code update in a private project', target: '' }
+    if (item.category === 'review') return { verb: 'Contributed to a code review in a private project', target: '' }
+    return { verb: 'Updated a task in a private project', target: '' }
+  }
   const title = item.details?.taskTitle ? `“${item.details.taskTitle}”` : item.target
   switch (item.action) {
     case 'files.create':
@@ -344,12 +349,12 @@ export default function ContributionGraph({
                     >
                       <div className="contrib-timeline-body">
                         <div className="contrib-timeline-title">
-                          <span>{desc.verb} </span>
-                          <span className="contrib-timeline-target">{desc.target}</span>
+                          <span>{desc.verb}{desc.target ? ' ' : ''}</span>
+                          {desc.target && <span className="contrib-timeline-target">{desc.target}</span>}
                         </div>
                         <div className="contrib-timeline-meta">
                           <Badge>{item.category}</Badge>
-                          {onSelectProject ? (
+                          {item.projectId && onSelectProject ? (
                             <button
                               type="button"
                               className="text-button"

@@ -27,7 +27,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 24px;
+  padding: 26px;
+  background: linear-gradient(135deg, var(--surface) 0%, rgba(16, 185, 129, 0.06) 100%);
 }
 
 .profile-identity {
@@ -567,25 +568,32 @@
 /* Find People Grid & Member Links */
 .profile-people-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 12px;
 }
 
 .profile-person-card {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px;
+  gap: 14px;
+  padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--field);
   text-align: left;
-  transition: border-color .15s ease, background .15s ease;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
 }
 
 .profile-person-card:hover {
-  border-color: var(--muted);
-  background: var(--soft);
+  border-color: var(--contrib-accent);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+.profile-person-card .avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 14px;
 }
 
 .profile-person-meta {

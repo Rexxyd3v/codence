@@ -359,11 +359,15 @@ export const store = {
     })
   },
   async searchUsers(query, limit = 12) {
+    const trimmed = String(query || '').trim()
+    const usernameOnly = trimmed.startsWith('@')
+    const raw = trimmed.replace(/^@/, '')
+    if (!raw) return []
     const pool = database()
     const hasVis = await hasVisibilityColumn(pool)
-    const raw = String(query || '').trim().replace(/^@/, '')
     const escaped = raw.replace(/[!%_]/g, ch => '!' + ch)
-    const pattern = escaped ? `%${escaped}%` : '%'
+    const pattern = `${escaped}%`
+    const safeLimit = Math.max(1, Math.min(24, Number.parseInt(limit, 10) || 12))
     const publicCountSql = hasVis
       ? `(SELECT COUNT(*) FROM projects p JOIN project_members pm ON pm.project_id = p.id WHERE pm.user_id = u.id AND p.visibility = 'public')`
       : '0'
@@ -376,11 +380,12 @@ export const store = {
           u.photo_url AS photoURL,
           ${publicCountSql} AS publicProjects
         FROM users u
-        WHERE u.name LIKE ? ESCAPE '!' OR u.username LIKE ? ESCAPE '!'
+        WHERE u.username LIKE ? ESCAPE '!'
+          OR (? = 0 AND u.name LIKE ? ESCAPE '!')
         ORDER BY u.name, u.id
-        LIMIT ?
+        LIMIT ${safeLimit}
       `,
-      [pattern, pattern, limit]
+      [pattern, Number(usernameOnly), pattern]
     )
     return rows.map(row => ({
       id: row.id,
@@ -424,6 +429,11 @@ export const store = {
         : ` AND EXISTS (SELECT 1 FROM project_members vpm WHERE vpm.project_id = p.id AND vpm.user_id = ?)`
     const visArgs = isSelf ? [] : [viewerId]
     const visSelect = hasVis ? ', p.visibility' : ''
+    const canSeeExpr = isSelf
+      ? '1'
+      : hasVis
+        ? `(p.visibility = 'public' OR EXISTS (SELECT 1 FROM project_members vpm WHERE vpm.project_id = p.id AND vpm.user_id = ?))`
+        : `EXISTS (SELECT 1 FROM project_members vpm WHERE vpm.project_id = p.id AND vpm.user_id = ?)`
 
     const [versionRows] = await pool.execute(
       `
@@ -435,17 +445,18 @@ export const store = {
           fv.path AS target,
           JSON_OBJECT('version', fv.version_number, 'note', fv.note) AS details,
           LEFT(fv.published_at, 10) AS date,
-          fv.published_at AS timestamp
+          fv.published_at AS timestamp,
+          ${canSeeExpr} AS isVisible
         FROM file_versions fv
         JOIN projects p ON p.id = fv.project_id
         JOIN project_members pm ON pm.project_id = fv.project_id AND pm.user_id = ?
         WHERE fv.author_id = ?
           AND LEFT(fv.published_at, 10) >= ?
-          AND LEFT(fv.published_at, 10) <= ?${visibilityFilter}
+          AND LEFT(fv.published_at, 10) <= ?
         ORDER BY fv.published_at DESC
         LIMIT 2000
       `,
-      [userId, userId, range.startDate, range.endDate, ...visArgs]
+      [...visArgs, userId, userId, range.startDate, range.endDate]
     )
 
     const [auditRows] = await pool.execute(
@@ -458,43 +469,50 @@ export const store = {
           a.target,
           a.details,
           DATE_FORMAT(a.created_at, '%Y-%m-%d') AS date,
-          DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS timestamp
+          DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s.000Z') AS timestamp,
+          ${canSeeExpr} AS isVisible
         FROM project_audit a
         JOIN projects p ON p.id = a.project_id
         WHERE a.actor_id = ?
           AND a.action IN (${placeholders})
           AND a.created_at >= ?
-          AND a.created_at <= ?${visibilityFilter}
+          AND a.created_at <= ?
         ORDER BY a.created_at DESC
         LIMIT 2000
       `,
-      [userId, ...AUDIT_CONTRIBUTION_ACTIONS, range.startSql, range.endSql, ...visArgs]
+      [...visArgs, userId, ...AUDIT_CONTRIBUTION_ACTIONS, range.startSql, range.endSql]
     )
 
-    const combinedRows = [...versionRows, ...auditRows].sort((a, b) =>
-      String(b.timestamp || '').localeCompare(String(a.timestamp || ''))
-    )
+    const combinedRows = [...versionRows, ...auditRows]
+      .map(row => (row.isVisible ? row : {
+        ...row,
+        projectId: null,
+        projectName: 'Private project',
+        target: '',
+        details: null,
+      }))
+      .sort((a, b) =>
+        String(b.timestamp || '').localeCompare(String(a.timestamp || ''))
+      )
 
     const [auditYearRows] = await pool.execute(
       `
         SELECT DISTINCT YEAR(a.created_at) AS year
         FROM project_audit a
-        JOIN projects p ON p.id = a.project_id
         WHERE a.actor_id = ?
-          AND a.action IN (${placeholders})${visibilityFilter}
+          AND a.action IN (${placeholders})
       `,
-      [userId, ...AUDIT_CONTRIBUTION_ACTIONS, ...visArgs]
+      [userId, ...AUDIT_CONTRIBUTION_ACTIONS]
     )
 
     const [versionYearRows] = await pool.execute(
       `
         SELECT DISTINCT CAST(LEFT(fv.published_at, 4) AS UNSIGNED) AS year
         FROM file_versions fv
-        JOIN projects p ON p.id = fv.project_id
         JOIN project_members pm ON pm.project_id = fv.project_id AND pm.user_id = ?
-        WHERE fv.author_id = ?${visibilityFilter}
+        WHERE fv.author_id = ?
       `,
-      [userId, userId, ...visArgs]
+      [userId, userId]
     )
 
     const yearsSet = new Set([range.currentYear])

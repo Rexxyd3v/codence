@@ -23,6 +23,8 @@ export function Account({
   const [contribState, setContribState] = useState({ loading: true, data: null, error: '' })
   const [peopleQuery, setPeopleQuery] = useState('')
   const [peopleResults, setPeopleResults] = useState({ loading: false, users: [], error: '' })
+  const [peopleOpen, setPeopleOpen] = useState(false)
+  const [peopleActive, setPeopleActive] = useState(-1)
   const [message, setMessage] = useState('')
   const [displayName, setDisplayName] = useState(user.name || '')
   const [username, setUsername] = useState(user.username || '')
@@ -67,10 +69,15 @@ export function Account({
 
   useEffect(() => {
     if (tab !== 'people' || !searchUsers) return
+    const trimmed = peopleQuery.trim()
+    if (!trimmed) {
+      setPeopleResults({ loading: false, users: [], error: '' })
+      return
+    }
     const controller = new AbortController()
     const timer = setTimeout(() => {
       setPeopleResults(prev => ({ ...prev, loading: true, error: '' }))
-      searchUsers(peopleQuery, controller.signal)
+      searchUsers(trimmed, controller.signal)
         .then(data => {
           if (!controller.signal.aborted) {
             setPeopleResults({ loading: false, users: data.users || [], error: '' })
@@ -85,7 +92,7 @@ export function Account({
             })
           }
         })
-    }, peopleQuery ? 200 : 0)
+    }, 200)
     return () => {
       clearTimeout(timer)
       controller.abort()
@@ -225,48 +232,102 @@ export function Account({
         <section className="panel padded stack-form" aria-label="Find Codence users">
           <div>
             <h2>Find people on Codence</h2>
-            <p className="muted">Search by name or @username to view public projects and contribution maps.</p>
+            <p className="muted">Search by display name or @username to view public projects and contribution maps.</p>
           </div>
-          <label>
-            Search users
-            <input
-              type="search"
-              value={peopleQuery}
-              onChange={event => setPeopleQuery(event.target.value)}
-              placeholder="Search name or @username…"
-              maxLength={80}
-            />
-          </label>
-          {peopleResults.error && <p className="form-error" role="alert">{peopleResults.error}</p>}
-          {peopleResults.loading && <p className="muted" role="status">Searching…</p>}
-          {!peopleResults.loading && peopleResults.users.length === 0 ? (
-            <p className="muted">No matching Codence users found.</p>
-          ) : (
-            <div className="profile-people-grid">
-              {peopleResults.users.map(person => (
-                <button
-                  key={person.id}
-                  type="button"
-                  className="profile-person-card"
-                  onClick={() => openUserProfile && openUserProfile(person.id)}
-                >
-                  <Avatar name={person.name} photoURL={person.photoURL} />
-                  <div className="profile-person-meta">
-                    <div className="profile-person-name">
-                      <strong>{person.name}</strong>
-                      {person.id === user.id && <Badge>You</Badge>}
-                    </div>
-                    <span className="profile-handle">
-                      {person.username ? `@${person.username}` : 'Codence member'}
-                    </span>
-                    <small className="muted">
-                      {person.publicProjects} public {person.publicProjects === 1 ? 'project' : 'projects'}
-                    </small>
-                  </div>
-                </button>
-              ))}
+          <div className="invite-recipient">
+            <label htmlFor="find-people-input">Person</label>
+            <div
+              className="invite-search"
+              onBlur={event => {
+                if (event.currentTarget.contains(event.relatedTarget)) return
+                setPeopleOpen(false)
+                setPeopleActive(-1)
+              }}
+            >
+              <input
+                id="find-people-input"
+                type="text"
+                role="combobox"
+                autoComplete="off"
+                maxLength={80}
+                placeholder="Search by display name or @username"
+                value={peopleQuery}
+                className="invite-recipient-input"
+                data-recipient-status={
+                  peopleQuery.trim() && peopleResults.users.length
+                    ? 'found'
+                    : peopleQuery.trim() && !peopleResults.loading && !peopleResults.users.length
+                      ? 'error'
+                      : undefined
+                }
+                aria-autocomplete="list"
+                aria-expanded={peopleOpen && peopleResults.users.length > 0}
+                onFocus={() => setPeopleOpen(true)}
+                onKeyDown={event => {
+                  const list = peopleResults.users
+                  if (event.key === 'Escape' && peopleOpen) {
+                    event.preventDefault()
+                    setPeopleOpen(false)
+                    setPeopleActive(-1)
+                  }
+                  if (!list.length) return
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault()
+                    setPeopleOpen(true)
+                    setPeopleActive(index =>
+                      event.key === 'ArrowDown'
+                        ? (index + 1) % list.length
+                        : index <= 0 ? list.length - 1 : index - 1
+                    )
+                  }
+                  if (event.key === 'Enter' && peopleOpen) {
+                    event.preventDefault()
+                    const chosen = list[peopleActive] || list[0]
+                    if (chosen && openUserProfile) openUserProfile(chosen.id)
+                  }
+                }}
+                onChange={event => {
+                  setPeopleQuery(event.target.value)
+                  setPeopleOpen(true)
+                  setPeopleActive(-1)
+                }}
+              />
+              {peopleOpen && peopleQuery.trim() && peopleResults.users.length > 0 && (
+                <ul className="invite-suggestions" role="listbox" aria-label="Matching Codence accounts">
+                  {peopleResults.users.map((person, index) => (
+                    <li key={person.id} role="presentation">
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={index === peopleActive}
+                        className="invite-account"
+                        onMouseDown={event => event.preventDefault()}
+                        onClick={() => openUserProfile && openUserProfile(person.id)}
+                      >
+                        <Avatar name={person.name} photoURL={person.photoURL} />
+                        <span className="invite-account-name">
+                          <strong>{person.name}{person.id === user.id ? ' (You)' : ''}</strong>
+                          <small>
+                            {person.username ? `@${person.username} · ` : ''}
+                            {person.publicProjects} public {person.publicProjects === 1 ? 'project' : 'projects'}
+                          </small>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          )}
+            {peopleResults.error ? (
+              <small className="form-error" role="alert">{peopleResults.error}</small>
+            ) : peopleResults.loading ? (
+              <small className="muted" role="status">Searching…</small>
+            ) : peopleQuery.trim() && !peopleResults.users.length ? (
+              <small className="muted">No matching Codence account found.</small>
+            ) : (
+              <small className="muted">Type the first letters of a display name or @username.</small>
+            )}
+          </div>
         </section>
       ) : tab === 'overview' ? (
         <>
