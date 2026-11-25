@@ -366,7 +366,7 @@
 .composer input { @apply min-w-0 flex-1 border-0; background: transparent; }
 .assistant-layout .composer:focus-within { border-color: var(--muted); }
 .assistant-layout .composer input:focus { outline: none; }
-.chat-message { @apply w-full max-w-[76ch] self-center; overflow-wrap: anywhere; line-height: 1.55; }
+.chat-message { @apply w-full max-w-[88ch] self-start; overflow-wrap: anywhere; line-height: 1.55; }
 .chat-message.from-you { @apply w-fit max-w-[85%] self-end rounded-lg px-3.5 py-2.5; background: var(--soft); }
 .chat-message .eyebrow { @apply mb-1; }
 .chat-message .button { @apply mt-2; }
