@@ -4,6 +4,7 @@ import { can, effectivePermissions, projectMember, recordAudit } from './permiss
 import { uploadLimits } from '../config/uploadLimits.js'
 import { notificationScope } from './notifications.js'
 import { selectedLines } from '../../../shared/selectedLines.mjs'
+import { isPrivateSource, isSensitivePath } from '../../../shared/sensitiveFiles.mjs'
 import { updateTaskImages } from './taskImages.js'
 
 const roles = ['Owner', 'Editor', 'Viewer']
@@ -17,8 +18,24 @@ export function memberRole(project, identity, required = 'Viewer') {
 }
 
 export function canViewDraft(draft, member, identity) {
-  return (can(member, 'files.draft') && draft.authorId === identity.id) ||
+  const allowed =
+    (can(member, 'files.draft') && draft.authorId === identity.id) ||
     (can(member, 'files.publish') && Boolean(draft.submissionId))
+  if (!allowed) return false
+  return can(member, 'files.viewSecrets') || !isPrivateSource(draft.path, draft.content || '')
+}
+
+function isSensitiveProjectFile(file) {
+  return isPrivateSource(file.path, file.versions?.[0]?.content || '')
+}
+
+function mapVisibleFiles(files) {
+  return files.map(file => ({
+    ...file,
+    versions: file.versions.map(version => version.comments?.some(comment => comment.anchor?.revision)
+      ? { ...version, lineRevision: lineRevision(version.content, file.path) }
+      : version),
+  }))
 }
 
 export function publicProject(project, identity) {
@@ -26,6 +43,8 @@ export function publicProject(project, identity) {
   const isMember = project.members?.some(entry => entry.id === identity.id)
   if (!isMember && project.visibility === 'public') {
     const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, _notificationAudit, ...data } = project
+    const visibleFiles = data.files.filter(file => !isSensitiveProjectFile(file))
+    const visiblePaths = new Set(visibleFiles.map(file => file.path))
     return {
       ...data,
       isPublicPreview: true,
@@ -33,12 +52,13 @@ export function publicProject(project, identity) {
         ...task,
         ...(images?.length && { imageIds: images.map(image => image.id) }),
       })),
-      files: data.files.map(file => ({
-        ...file,
-        versions: file.versions.map(version => version.comments?.some(comment => comment.anchor?.revision)
-          ? { ...version, lineRevision: lineRevision(version.content, file.path) }
-          : version),
-      })),
+      files: mapVisibleFiles(visibleFiles),
+      taskFileLinks: (data.taskFileLinks || []).filter(
+        link => visiblePaths.has(link.path) && !isSensitivePath(link.path)
+      ),
+      activity: (data.activity || []).filter(
+        entry => !entry.path || (visiblePaths.has(entry.path) && !isSensitivePath(entry.path))
+      ),
       notifications: [],
       access: [],
       eligibleReviewerIds: [],
@@ -48,7 +68,10 @@ export function publicProject(project, identity) {
     }
   }
   const member = projectMember(project, identity)
+  const allowSecrets = can(member, 'files.viewSecrets')
   const { invites, nextVersionByPath, auditEvents, _reviewCommentColumns, _notificationAudit, ...data } = project
+  const visibleFiles = allowSecrets ? data.files : data.files.filter(file => !isSensitiveProjectFile(file))
+  const visiblePaths = new Set(visibleFiles.map(file => file.path))
   const drafts = data.drafts.filter(draft => canViewDraft(draft, member, identity))
     .map(draft => typeof draft.content === 'string'
       ? { ...draft, lineRevision: lineRevision(draft.content, draft.path) }
@@ -59,12 +82,17 @@ export function publicProject(project, identity) {
       ...task,
       ...(images?.length && { imageIds: images.map(image => image.id) }),
     })),
-    files: data.files.map(file => ({
-      ...file,
-      versions: file.versions.map(version => version.comments?.some(comment => comment.anchor?.revision)
-        ? { ...version, lineRevision: lineRevision(version.content, file.path) }
-        : version),
-    })),
+    files: mapVisibleFiles(visibleFiles),
+    taskFileLinks: allowSecrets
+      ? data.taskFileLinks
+      : (data.taskFileLinks || []).filter(
+          link => visiblePaths.has(link.path) && !isSensitivePath(link.path)
+        ),
+    activity: allowSecrets
+      ? data.activity
+      : (data.activity || []).filter(
+          entry => !entry.path || !isSensitivePath(entry.path)
+        ),
     notifications: notificationScope({ ...project, drafts }, identity),
     access: effectivePermissions(member),
     eligibleReviewerIds: data.members.filter(entry => can(entry, 'files.publish')).map(entry => entry.id),

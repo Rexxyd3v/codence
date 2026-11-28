@@ -5,6 +5,7 @@ import { CodeBlock, CodeEditor } from '../components/Code.jsx'
 import { uploadLimits } from '../data/uploadLimits.js'
 import { readTextFile } from '../data/readTextFile.js'
 import { skipFolderFile } from '../data/uploadSelection.js'
+import { scanSecrets } from '../../../shared/sensitiveFiles.mjs'
 import ReviewDiscussion from '../components/ReviewDiscussion.jsx'
 import { inlineThreads, threadMatches } from '../components/ReviewLineThread.jsx'
 import AIReview from '../components/AIReview.jsx'
@@ -118,6 +119,18 @@ export function Upload({
   const fileLimit = '1 MB'
   const batchLimit = '10 MB'
   const target = project.files.find(entry => entry.path === path)
+  const canViewSecrets = project.access?.includes('files.viewSecrets')
+  const pickedPath = picked
+    ? mode === 'version'
+      ? path
+      : [folder, picked.name].filter(Boolean).join('/')
+    : ''
+  const pickedFindings = picked ? scanSecrets(pickedPath, picked.content) : []
+  const pickedSensitive = pickedFindings.some(item => item.kind === 'sensitive-file')
+  const pickedSecretLabels = pickedFindings
+    .filter(item => item.kind !== 'sensitive-file')
+    .map(item => item.label)
+  const blockedSecretUpload = pickedSensitive && !canViewSecrets
   const folders = [
     ...new Set(project.files.map(entry => entry.path.split('/').slice(0, -1).join('/'))),
   ].filter(Boolean)
@@ -218,6 +231,10 @@ export function Upload({
       return
     }
     const destination = mode === 'version' ? path : [folder, picked.name].filter(Boolean).join('/')
+    if (blockedSecretUpload) {
+      setError('You need .env and credential file access to upload this file.')
+      return
+    }
     if (mode === 'new' && project.files.some(entry => entry.path.startsWith(destination + '/'))) {
       setError('A folder already uses this name. Choose a different destination or file.')
       return
@@ -328,6 +345,24 @@ export function Upload({
           )}
           {(mode === 'version' || picked || batch || taskId) && (
             <TaskSelect tasks={project.tasks} value={taskId} onChange={setTaskId} />
+          )}
+          {blockedSecretUpload && (
+            <p className="form-error" role="alert">
+              This looks like a credential or environment file. Ask a project Owner to grant you access to .env and credential files before uploading it.
+            </p>
+          )}
+          {!blockedSecretUpload && pickedSensitive && (
+            <p className="notice" role="status">
+              This credential or environment file will only be visible to members with secret access and will stay hidden from public visitors.
+            </p>
+          )}
+          {!blockedSecretUpload && pickedSecretLabels.length > 0 && (
+            <p className="form-error" role="alert">
+              Possible hardcoded secrets detected ({pickedSecretLabels.join(', ')}).{' '}
+              {project.visibility === 'public'
+                ? 'This is a public project—remove secrets before publishing.'
+                : 'Consider moving secrets into a .env file instead of hardcoding them.'}
+            </p>
           )}
           {error && (
             <p className="form-error" role="alert">

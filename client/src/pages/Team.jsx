@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { inviteSearch } from '../../../shared/inviteSearch.mjs'
+import { scanProjectSecrets } from '../../../shared/sensitiveFiles.mjs'
 
 const roles = [
   { name: 'Owner', icon: 'lock-card', description: 'Manage members, roles, files, and tasks.' },
@@ -21,6 +22,7 @@ const permissionOptions = [
   ['files.publish', 'Publish file changes'],
   ['files.restore', 'Restore older versions'],
   ['files.delete', 'Delete files'],
+  ['files.viewSecrets', 'View .env and credential files'],
   ['ai.ask', 'Use AI on project code'],
 ]
 const defaultAccess = ['tasks.updateAssigned', 'files.draft']
@@ -258,9 +260,16 @@ export function Members({ project, go, user, manage, openUserProfile, updateVisi
                 disabled={visibilityBusy}
                 busy={visibilityBusy}
                 onClick={async () => {
+                  if (project.visibility !== 'public') {
+                    setConfirmation({
+                      type: 'visibility',
+                      scan: scanProjectSecrets(project.files),
+                    })
+                    return
+                  }
                   setVisibilityBusy(true)
                   try {
-                    await updateVisibility(project.visibility === 'public' ? 'private' : 'public')
+                    await updateVisibility('private')
                   } finally {
                     setVisibilityBusy(false)
                   }
@@ -323,6 +332,34 @@ export function Members({ project, go, user, manage, openUserProfile, updateVisi
         <ConfirmDialog title="Revoke invitation?" confirmLabel="Revoke invitation"
           confirm={() => manage.revoke(confirmation.invite.id)} dismiss={() => setConfirmation(null)}>
           <p>The invitation link sent to <strong>{confirmation.invite.email}</strong> will stop working.</p>
+        </ConfirmDialog>
+      )}
+      {updateVisibility && confirmation?.type === 'visibility' && (
+        <ConfirmDialog
+          title="Make project public?"
+          confirmLabel={confirmation.scan.secretMatches.length ? 'Make public anyway' : 'Make public'}
+          confirmKind={confirmation.scan.secretMatches.length ? 'danger' : 'primary'}
+          confirm={() => updateVisibility('public')}
+          dismiss={() => setConfirmation(null)}
+        >
+          <p>
+            Any signed-in Codence user will be able to view <strong>{project.name}</strong> and its published files.
+          </p>
+          {confirmation.scan.sensitiveFiles.length > 0 && (
+            <p>
+              {confirmation.scan.sensitiveFiles.length}{' '}
+              {confirmation.scan.sensitiveFiles.length === 1
+                ? 'credential or environment file'
+                : 'credential or environment files'}{' '}
+              will stay hidden from public visitors and members without secret access.
+            </p>
+          )}
+          {confirmation.scan.secretMatches.length > 0 && (
+            <p className="form-error">
+              Possible hardcoded secrets detected in:{' '}
+              {confirmation.scan.secretMatches.map(item => item.path).join(', ')}. Review or remove them before publishing.
+            </p>
+          )}
         </ConfirmDialog>
       )}
     </div>

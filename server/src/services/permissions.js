@@ -10,6 +10,7 @@ export const permissions = [
   'files.publish',
   'files.restore',
   'files.delete',
+  'files.viewSecrets',
   'ai.ask',
 ]
 export const defaultEditorPermissions = ['tasks.updateAssigned', 'files.draft']

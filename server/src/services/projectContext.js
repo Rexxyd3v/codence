@@ -1,17 +1,8 @@
+import { isPrivateSource } from '../../../shared/sensitiveFiles.mjs'
+
 const sourceBudget = 160_000
 
-export function isPrivateSource(path, content) {
-  const name = path.split('/').at(-1).toLowerCase()
-  return (
-    name === '.env' ||
-    (name.startsWith('.env.') && name !== '.env.example') ||
-    /^(id_rsa|id_ed25519|id_ecdsa)$/.test(name) ||
-    /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/.test(content) ||
-    (name.endsWith('.json') &&
-      /"type"\s*:\s*"service_account"/.test(content) &&
-      /"private_key"\s*:/.test(content))
-  )
-}
+export { isPrivateSource }
 
 function searchTerms(prompt) {
   const ignored = new Set([

@@ -27,7 +27,15 @@ import {
   requirePermission,
 } from '../services/permissions.js'
 import { uploadLimits } from '../config/uploadLimits.js'
+import { isPrivateSource } from '../../../shared/sensitiveFiles.mjs'
 import { rateLimit } from 'express-rate-limit'
+
+function requireSecretAccess(project, identity, path, content = '') {
+  const existing = project.files.find(file => file.path === path)?.versions?.[0]?.content || ''
+  if (isPrivateSource(path, content) || (existing && isPrivateSource(path, existing))) {
+    requirePermission(project, identity, 'files.viewSecrets')
+  }
+}
 import { deliverInvitation, invitationEmailConfiguration } from '../services/invitationEmail.js'
 import { firebaseAdmin, googlePhotoURL } from '../config/firebase.js'
 import { inviteSearch } from '../../../shared/inviteSearch.mjs'
@@ -154,7 +162,10 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       recordAudit(project, request.identity, 'tasks.create', task.id, { taskTitle: task.title })
       const paths = request.body?.linkedPaths ?? []
       if (!Array.isArray(paths)) fail(400, 'Choose valid project files.')
-      if (paths.length) linkTaskFiles(project, task.id, paths)
+      if (paths.length) {
+        for (const path of paths) requireSecretAccess(project, request.identity, filePath(path))
+        linkTaskFiles(project, task.id, paths)
+      }
       let submittedUpload = false
       if (request.body?.upload) {
         const member = requirePermission(project, request.identity, 'files.draft')
@@ -164,6 +175,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
           { path: upload.path, base: upload.base, content: upload.content, taskId: task.id },
           request.identity
         )
+        requireSecretAccess(project, request.identity, draft.path, draft.content)
         const latest = project.files.find(file => file.path === draft.path)?.versions[0]
         if ((latest?.number ?? null) !== draft.base)
           fail(409, 'The file changed. Choose the latest version before creating this task.')
@@ -262,6 +274,9 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
         !(can(member, 'tasks.updateAssigned') && task.assigneeId === request.identity.id)
       )
         fail(403, 'You can only link files to tasks you can update.')
+      if (Array.isArray(request.body?.paths)) {
+        for (const path of request.body.paths) requireSecretAccess(project, request.identity, filePath(path))
+      }
       linkTaskFiles(project, task.id, request.body?.paths)
       recordAudit(project, request.identity, 'tasks.linkFiles', task.id, {
         paths: request.body.paths,
@@ -273,6 +288,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     '/projects/:id/drafts',
     mutate('files.draft', (project, request) => {
       const draft = draftFields(project, request.body, request.identity)
+      requireSecretAccess(project, request.identity, draft.path, draft.content)
       saveDraft(project, draft)
       return { draftId: draft.id }
     })
@@ -290,6 +306,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     const version = project.files.find(file => file.path === path)?.versions
       .find(entry => entry.number === request.body?.version)
     if (!version) fail(404, 'File version not found.')
+    requireSecretAccess(project, request.identity, path, version.content)
     return version
   }
 
@@ -347,6 +364,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     '/projects/:id/drafts/submit',
     mutate('files.draft', (project, request) => {
       const draft = draftFields(project, request.body, request.identity)
+      requireSecretAccess(project, request.identity, draft.path, draft.content)
       const saved = project.drafts.find(entry => entry.id === draft.id && entry.authorId === draft.authorId)
       const reviewerId = request.body.reviewerId === undefined
         ? saved?.reviewerId
@@ -380,6 +398,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
         entry => entry.id === request.params.draft && entry.submissionId
       )
       if (!draft) fail(404, 'Submitted draft not found.')
+      requireSecretAccess(project, request.identity, draft.path, draft.content)
       if (draft.submissionId !== request.body?.submissionId)
         fail(409, 'The submission changed. Review the latest draft before publishing.')
       if (draft.review?.status === 'changes-requested')
@@ -398,9 +417,11 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       const saved = project.drafts.find(draft => draft.id === request.body?.id && draft.authorId === request.identity.id)
       if (saved?.review?.status === 'changes-requested')
         fail(409, 'Submit the updated draft for review before publishing.')
+      const draft = draftFields(project, request.body, request.identity)
+      requireSecretAccess(project, request.identity, draft.path, draft.content)
       return publishVersion(
         project,
-        draftFields(project, request.body, request.identity),
+        draft,
         request.identity
       )
     })
@@ -414,6 +435,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
         .find(file => file.path === path)
         ?.versions.find(version => version.number === request.body.version)
       if (!old) fail(404, 'Version not found.')
+      requireSecretAccess(project, request.identity, path, old.content)
       const draft = draftFields(
         project,
         {
@@ -451,6 +473,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     ) {
       fail(400, 'Limit folder uploads to 10 MB.')
     }
+    for (const draft of drafts) requireSecretAccess(project, request.identity, draft.path, draft.content)
     return drafts
   }
   router.post(
@@ -480,6 +503,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       const path = filePath(request.query.path)
       const file = project.files.find(entry => entry.path === path)
       if (!file) return { alreadyRemoved: true }
+      requireSecretAccess(project, request.identity, path, file.versions?.[0]?.content || '')
       if (file.versions[0].number !== Number(request.query.base))
         fail(409, 'The file changed. Refresh before removing it.')
       project.nextVersionByPath ||= {}
@@ -498,6 +522,9 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       const prefix = path + '/'
       const files = project.files.filter(file => file.path.startsWith(prefix))
       if (!files.length) return { removedFiles: 0, alreadyRemoved: true }
+      for (const file of files) {
+        requireSecretAccess(project, request.identity, file.path, file.versions?.[0]?.content || '')
+      }
 
       const revision = request.query.revision
       if (typeof revision !== 'string' || !/^\d+$/.test(revision))
