@@ -16,7 +16,8 @@ Codence was built for groups that need a way to collaborate while they are still
 
 | Feature | What you can do |
 | --- | --- |
-| **Private project workspaces** | Invite groupmates by email and manage what Owners, Editors, and Viewers can do. |
+| **Private and public workspaces** | Invite groupmates by email, control what Owners, Editors, and Viewers can do, or share published code in a public project. |
+| **Credential & secret protection** | Restrict `.env` and credential files to Owners and permitted Editors (`files.viewSecrets`), keep them hidden from public visitors and AI context, and scan uploads or projects for hardcoded secrets before making a project public. |
 | **File sharing and version history** | Upload source files or folders, see who published each version, compare changes side by side, and restore earlier versions with the right permissions. |
 | **Code reviews** | Submit a draft, choose a reviewer, discuss specific lines, and approve or request changes. A teammate with publishing access can then release the reviewed update. |
 | **Task board** | Assign tasks, track their status, link relevant project files, and discuss the work in Task details. Attach or paste screenshots to show what needs fixing. |
