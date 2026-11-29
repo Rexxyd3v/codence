@@ -291,8 +291,24 @@
 .avatar-stack .avatar + .avatar { margin-inline-start: -8px; }
 .drop-zone { @apply grid min-h-36 justify-items-center gap-2 rounded-lg border px-3 py-3 text-center; border-color: var(--line); }
 .drop-zone-folder { @apply min-h-[204px] content-center; }
+.drop-zone-folder-icon { @apply size-7; }
+.drop-zone-file-stack { @apply flex items-center justify-center gap-1.5; }
+.drop-zone-file-meta { @apply flex flex-wrap items-center justify-center gap-1.5; }
+.drop-zone-remove { @apply ml-1 rounded px-1.5 py-0.5 text-xs font-semibold; color: var(--error-ink); }
+.drop-zone-remove:hover { background: color-mix(in srgb, var(--error-ink) 12%, var(--surface)); }
 .upload-mode-label { @apply mb-3; font-size: 13px; font-weight: 700; }
 .folder-selection { @apply max-h-40 overflow-auto rounded-lg border px-4 py-2; border-color: var(--line); font: 12px/1.6 var(--mono); }
+.folder-selection li { @apply flex items-center gap-2 py-0.5; }
+.folder-selection-path { @apply min-w-0 flex-1 truncate; }
+.folder-selection-remove { @apply inline-flex size-5 shrink-0 items-center justify-center rounded text-sm leading-none; color: var(--muted); }
+.folder-selection-remove:hover { background: var(--soft); color: var(--ink); }
+.file-type-icon { @apply inline-flex shrink-0 items-center justify-center; }
+.file-type-icon svg { @apply block size-full; }
+.file-type-icon-sm { @apply h-[21px] w-[19px]; }
+.file-type-icon-md { @apply h-7 w-[25px]; }
+.file-type-icon-lg { @apply h-12 w-[43px]; }
+.file-type-sheet { fill: var(--surface); stroke: var(--line); }
+.file-type-fold { stroke: var(--line); }
 .drop-zone p, .upload-aside p { color: var(--muted); font-size: 13px; }
 .upload-file { @apply py-3; }
 .upload-aside p { @apply mt-1 border-t pt-3; border-color: var(--line); }

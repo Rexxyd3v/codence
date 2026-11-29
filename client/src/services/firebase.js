@@ -40,7 +40,15 @@ export function watchAccount(callback) {
 export async function login(identifier, password) {
   const service = getFirebase()
   if (identifier.includes('@')) {
-    await signInWithEmailAndPassword(service, identifier, password)
+    const { user } = await signInWithEmailAndPassword(service, identifier, password)
+    if (!user.emailVerified) {
+      const email = user.email
+      await signOut(service)
+      throw Object.assign(
+        new Error('Verify your email address first. Check your inbox or spam folder for the verification link.'),
+        { code: 'codence/email-unverified', email }
+      )
+    }
   } else {
     const { token } = await request('/auth/username', {
       method: 'POST',
@@ -52,9 +60,20 @@ export async function login(identifier, password) {
 
 export async function register(fields) {
   const service = getFirebase()
-  await request('/auth/register', { method: 'POST', body: fields })
-  const { user } = await signInWithEmailAndPassword(service, fields.email, fields.password)
-  await sendEmailVerification(user).catch(() => {})
+  const result = await request('/auth/register', { method: 'POST', body: fields })
+  if (result.verificationSentVia === 'firebase') {
+    const { user } = await signInWithEmailAndPassword(service, fields.email, fields.password)
+    try {
+      await sendEmailVerification(user)
+    } finally {
+      await signOut(service)
+    }
+  }
+  return { email: fields.email, verificationSentVia: result.verificationSentVia }
+}
+
+export function resendVerificationEmail(identifier) {
+  return request('/auth/verify-email/resend', { method: 'POST', body: { identifier } })
 }
 
 export function loginWithGoogle() {

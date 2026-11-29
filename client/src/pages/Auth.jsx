@@ -9,6 +9,7 @@ import {
   login,
   loginWithGoogle,
   register,
+  resendVerificationEmail,
   resetPassword,
 } from '../services/firebase.js'
 
@@ -22,16 +23,22 @@ export default function Auth({ page }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [errorTitle, setErrorTitle] = useState('')
+  const [verificationEmail, setVerificationEmail] = useState('')
+  const [unverifiedIdentifier, setUnverifiedIdentifier] = useState('')
 
   async function run(action, work) {
     setError('')
     setErrorTitle('')
     setNotice('')
+    setUnverifiedIdentifier('')
     setBusy(action)
     try {
       await work()
     } catch (error) {
       setError(authMessage(error))
+      if (error.code === 'codence/email-unverified' || error.status === 403) {
+        setUnverifiedIdentifier(error.email || error.identifier || '')
+      }
       if (resetting) {
         setErrorTitle(error.status === 400 ? 'Invalid email address'
           : error.status === 422 ? 'Password reset unavailable' : 'Could not request a reset')
@@ -52,9 +59,16 @@ export default function Auth({ page }) {
         await resetPassword(email)
         setNotice('Check your inbox or spam folder for the reset link.')
       } else if (creating) {
-        await register({ ...fields, email: fields.email.trim() })
+        const result = await register({ ...fields, email: fields.email.trim() })
+        setVerificationEmail(result.email)
       } else {
-        await login(fields.identifier.trim(), fields.password)
+        const identifier = fields.identifier.trim()
+        try {
+          await login(identifier, fields.password)
+        } catch (err) {
+          if (err.status === 403 && !err.identifier) err.identifier = identifier
+          throw err
+        }
       }
     })
   }
@@ -74,18 +88,22 @@ export default function Auth({ page }) {
           </div>
           <div className="auth-intro">
             <h1 id="auth-title">
-              {creating
-                ? 'Create your account'
-                : resetting
-                  ? 'Reset your password'
-                  : 'Sign in to Codence'}
+              {verificationEmail
+                ? 'Verify your email'
+                : creating
+                  ? 'Create your account'
+                  : resetting
+                    ? 'Reset your password'
+                    : 'Sign in to Codence'}
             </h1>
             <p>
-              {creating
-                ? 'Set up your profile to join a project.'
-                : resetting
-                  ? 'Enter the email address you use for Codence.'
-                  : 'Open your team’s code, changes, and tasks.'}
+              {verificationEmail
+                ? `We sent a verification link to ${verificationEmail}.`
+                : creating
+                  ? 'Set up your profile to join a project.'
+                  : resetting
+                    ? 'Enter the email address you use for Codence.'
+                    : 'Open your team’s code, changes, and tasks.'}
             </p>
           </div>
           {!auth && (
@@ -93,7 +111,32 @@ export default function Auth({ page }) {
               Firebase setup is required to sign in.
             </p>
           )}
-          <form className="stack-form auth-form" onSubmit={submit} noValidate={resetting} onChange={resetting ? () => { setError(''); setNotice(''); setErrorTitle('') } : undefined}>
+          {verificationEmail ? (
+            <div className="stack-form auth-form">
+              <AuthFeedback tone="info" title="Check your inbox">
+                Open the verification link sent to <strong>{verificationEmail}</strong> (check your spam folder too) before signing in.
+              </AuthFeedback>
+              {notice && <AuthFeedback tone="info" title="Verification email sent">{notice}</AuthFeedback>}
+              {error && <p className="auth-feedback form-error" role="alert">{error}</p>}
+              <Button
+                kind="secondary"
+                busy={busy === 'resend'}
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  run('resend', async () => {
+                    await resendVerificationEmail(verificationEmail)
+                    setNotice('A new verification link was sent to your email.')
+                  })
+                }
+              >
+                {busy === 'resend' ? 'Sending…' : 'Resend verification email'}
+              </Button>
+              <a className="button button-primary auth-action-link" href="#sign-in">
+                Go to sign in
+              </a>
+            </div>
+          ) : (
+            <form className="stack-form auth-form" onSubmit={submit} noValidate={resetting} onChange={resetting ? () => { setError(''); setNotice(''); setErrorTitle('') } : undefined}>
             {creating && (
               <>
                 <label>
@@ -170,15 +213,16 @@ export default function Auth({ page }) {
                     ? 'Send reset link'
                     : 'Sign in'}
             </Button>
-          </form>
-          {resetting && error && <div id="reset-email-error" className="auth-notice-wrap"><AuthFeedback tone="error" title={errorTitle}>{error}</AuthFeedback></div>}
-          {notice && (
-            <AuthFeedback tone="info" title="Reset request received">{notice}</AuthFeedback>
+            </form>
           )}
-          {resetting && (
+          {!verificationEmail && resetting && error && <div id="reset-email-error" className="auth-notice-wrap"><AuthFeedback tone="error" title={errorTitle}>{error}</AuthFeedback></div>}
+          {!verificationEmail && notice && (
+            <AuthFeedback tone="info" title={resetting ? 'Reset request received' : 'Verification email sent'}>{notice}</AuthFeedback>
+          )}
+          {!verificationEmail && resetting && (
             <p className="auth-google-hint">Signed up with Google only? Use Continue with Google to sign in.</p>
           )}
-          {!creating && (
+          {!verificationEmail && !creating && (
             <>
               {signingIn && <div className="auth-divider"><span>or</span></div>}
               <button
@@ -193,20 +237,39 @@ export default function Auth({ page }) {
               </button>
             </>
           )}
-          {!resetting && error && (
-            <p className="auth-feedback form-error" role="alert">
-              {error}
+          {!verificationEmail && !resetting && error && (
+            <div className="stack-form">
+              <p className="auth-feedback form-error" role="alert">
+                {error}
+              </p>
+              {unverifiedIdentifier && (
+                <Button
+                  kind="secondary"
+                  busy={busy === 'resend'}
+                  disabled={Boolean(busy)}
+                  onClick={() =>
+                    run('resend', async () => {
+                      await resendVerificationEmail(unverifiedIdentifier)
+                      setNotice('A new verification link was sent to your email.')
+                    })
+                  }
+                >
+                  {busy === 'resend' ? 'Sending…' : 'Resend verification email'}
+                </Button>
+              )}
+            </div>
+          )}
+          {!verificationEmail && (
+            <p className="auth-switch">
+              {signingIn ? (
+                <>
+                  New to Codence? <a href="#create-account">Create an account</a>
+                </>
+              ) : (
+                <a href="#sign-in">Back to sign in</a>
+              )}
             </p>
           )}
-          <p className="auth-switch">
-            {signingIn ? (
-              <>
-                New to Codence? <a href="#create-account">Create an account</a>
-              </>
-            ) : (
-              <a href="#sign-in">Back to sign in</a>
-            )}
-          </p>
         </section>
       </main>
     </div>

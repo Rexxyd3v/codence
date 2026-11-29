@@ -14,8 +14,6 @@ export function Account({
   openUserProfile,
   updateProfile,
   updatePhoto,
-  resendVerification,
-  refreshAccount,
   deleteAccount,
 }) {
   const [tab, setTab] = useState('overview')
@@ -460,7 +458,7 @@ export function Account({
           )}
           <label>
             Email
-            <input value={user.email} readOnly />
+            <input value={user.email} disabled />
           </label>
           <form className="profile-edit-form stack-form" onSubmit={event => saveProfileField(
             event, 'username', username.trim(), setUsernameBusy, setUsernameFeedback, 'Username saved.'
@@ -488,18 +486,6 @@ export function Account({
             </div>
             {usernameFeedback && <p className={usernameFeedback.type === 'error' ? 'form-error' : 'profile-feedback'} role={usernameFeedback.type === 'error' ? 'alert' : 'status'}>{usernameFeedback.text}</p>}
           </form>
-          {!user.emailVerified && (
-            <div className="actions">
-              <Button
-                onClick={async () => {
-                  if (await resendVerification()) setMessage('Verification link sent.')
-                }}
-              >
-                Send verification link
-              </Button>
-              <Button onClick={refreshAccount}>Refresh verification</Button>
-            </div>
-          )}
         </section>
       </div>
       {message && <p className="notice profile-status" role="status">{message}</p>}

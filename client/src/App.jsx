@@ -9,7 +9,7 @@ import { Duplicate, Published, RenameUpload, ReviewUpload, Upload } from './page
 import { AISettings, AskAI, ProviderForm, providers } from './pages/Assistant.jsx'
 import { useStoredState } from './data/storage.js'
 import { request } from './services/api.js'
-import { deleteCurrentAccount, logout, verifyEmail } from './services/firebase.js'
+import { deleteCurrentAccount, logout, resendVerificationEmail, verifyEmail } from './services/firebase.js'
 import { useAccount } from './hooks/useAccount.js'
 import { hasProjectChats, recentChats, useChatHistory } from './hooks/useChatHistory.js'
 import { selectedLines } from '../../shared/selectedLines.mjs'
@@ -819,6 +819,35 @@ function WorkspaceApp() {
       </main>
     )
   if (!user) return <Auth key={page} page={page} />
+  if (!user.emailVerified && !user.signInMethods?.includes('Google')) {
+    return (
+      <main className="workspace-loading">
+        <div className="auth-box stack-form">
+          <h1>Verify your email</h1>
+          <p className="muted">
+            Confirm <strong>{user.email}</strong> before using Codence. Check your inbox or spam folder for the verification link.
+          </p>
+          {notice && <p className="notice" role="status">{notice}</p>}
+          <div className="actions">
+            <Button kind="primary" onClick={() => refreshAccount(true)}>
+              I’ve verified my email
+            </Button>
+            <Button
+              onClick={async () => {
+                const res = await resendVerificationEmail(user.email).catch(() => null)
+                if (!res || res.via === 'firebase') await verifyEmail()
+                setNotice(`Verification link sent to ${user.email}.`)
+              }}
+            >
+              Resend verification email
+            </Button>
+            <Button onClick={requestSignOut}>Sign out</Button>
+          </div>
+        </div>
+        {signOutDialog}
+      </main>
+    )
+  }
 
   let screen
   switch (page) {

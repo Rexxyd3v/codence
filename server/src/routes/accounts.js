@@ -6,6 +6,7 @@ import { displayNameValue, emailAddress, fail, field, usernameValue } from '../s
 import { firebaseAdmin, googlePhotoURL } from '../config/firebase.js'
 import { profilePhoto } from '../services/profilePhoto.js'
 import { passwordResetService, sendPasswordReset } from '../services/passwordReset.js'
+import { isGmailConfigured, sendVerificationEmail } from '../services/emailVerification.js'
 
 export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmin, defer } = {}) {
   const router = Router()
@@ -68,7 +69,48 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
       if (error.code === 'ER_DUP_ENTRY') fail(409, 'That username is already taken.')
       throw error
     }
-    response.status(201).json({ created: true })
+    if (isGmailConfigured()) {
+      try {
+        await sendVerificationEmail(service, email)
+      } catch (error) {
+        await store
+          .deleteAccount(id, () => service.deleteUser(id))
+          .catch(() => console.error('Could not roll back registration after verification email failure.'))
+        throw error
+      }
+      response.status(201).json({ created: true, verificationSentVia: 'gmail' })
+      return
+    }
+    response.status(201).json({ created: true, verificationSentVia: 'firebase' })
+  })
+
+  router.post('/auth/verify-email/resend', limit, sharedLimit, async (request, response) => {
+    const raw = typeof request.body?.identifier === 'string' ? request.body.identifier.trim() : ''
+    if (!raw) fail(400, 'Enter your email address or username.')
+    const service = firebaseAuth()
+    let user = null
+    if (raw.includes('@')) {
+      const email = emailAddress(raw)
+      if (!await authAttempt('verify-resend', email, 900, 3))
+        fail(429, 'Too many verification attempts for this email. Try again in 15 minutes.')
+      user = await service.getUserByEmail(email).catch(() => null)
+    } else {
+      const username = usernameValue(raw)
+      if (!await authAttempt('verify-resend', username, 900, 3))
+        fail(429, 'Too many verification attempts. Try again in 15 minutes.')
+      const profile = await store.byUsername(username)
+      if (profile) user = await service.getUser(profile.id).catch(() => null)
+    }
+    if (!user || user.disabled || user.emailVerified) {
+      response.status(202).json({ requested: true, via: isGmailConfigured() ? 'gmail' : 'firebase' })
+      return
+    }
+    if (isGmailConfigured()) {
+      await sendVerificationEmail(service, user.email)
+      response.status(202).json({ requested: true, via: 'gmail' })
+      return
+    }
+    response.status(202).json({ requested: true, via: 'firebase' })
   })
 
   router.post('/auth/username', limit, sharedLimit, async (request, response) => {
@@ -105,6 +147,8 @@ export function accountRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     if (result.status >= 500) fail(502, 'Firebase sign-in is temporarily unavailable.')
     if (result.status < 200 || result.status >= 300) fail(401, 'Incorrect username or password.')
     if (result.data?.localId !== profile.id) fail(401, 'Incorrect username or password.')
+    if (!account.emailVerified)
+      fail(403, 'Verify your email address first. Check your inbox for the verification link.')
     response.json({ token: await service.createCustomToken(profile.id) })
   })
 

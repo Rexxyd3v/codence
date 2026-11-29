@@ -6,6 +6,7 @@ import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { compareCode } from '../data/codeDiff.js'
 import { strToU8, zipSync } from 'fflate'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
+import { FileIcon } from '../components/FileIcon.jsx'
 import { CodeBlock, CodeEditor } from '../components/Code.jsx'
 import { FileActionMenu, RemoveEntryDialog } from '../components/FileActions.jsx'
 
@@ -46,9 +47,7 @@ function FileTree({ files, selected, openFile, onRemoveFolder }) {
             aria-pressed={selected === entry}
             onClick={() => openFile(entry)}
           >
-            <Icon
-              name={name.endsWith('.md') ? 'file' : 'code-muted'}
-            />
+            <FileIcon filename={name} size="sm" />
             <span className="tree-entry-name">{name}</span>
           </button>
         )
@@ -356,7 +355,7 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
           <section className="panel file-view">
             <header className="file-header">
               <div className="file-identity">
-                <span className="file-identity-icon"><Icon name="code-card" /></span>
+                <span className="file-identity-icon"><FileIcon filename={file.name} size="md" /></span>
                 <div className="file-identity-copy">
                   <h2>{file.name}</h2>
                   <p className="file-path" title={file.path}>{file.path}</p>
@@ -583,7 +582,7 @@ export function Review({ file, project, user, postComment, resolveThread, before
       <section className="panel review-summary">
         <div className="panel-heading">
           <div className="actions">
-            <Icon name="code-card" />
+            <FileIcon filename={file.name} size="md" />
             <h2>{file.name}</h2>
             <Badge>
               v{before.number} → v{version.number}

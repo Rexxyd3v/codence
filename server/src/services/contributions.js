@@ -157,13 +157,31 @@ export function summarizeContributions(rows, { startDate, endDate }) {
   const breakdown = { code: 0, review: 0, task: 0 }
   const activity = []
 
+  // For file publishes in the same project within the same minute, deduplicate
+  // so that a batch folder upload counts as 1 contribution (like a single commit).
+  // We track seen "batch keys" per category so other action types are unaffected.
+  const seenBatchKeys = new Set()
+
   for (const row of rows) {
     const category = CONTRIBUTION_ACTIONS[row.action]
     if (!category) continue
     const date = row.date
     if (date >= startDate && date <= endDate) {
-      days[date] = (days[date] || 0) + 1
-      breakdown[category] += 1
+      // Group same-project file publishes within the same minute as 1 contribution
+      let countThisRow = true
+      if (row.action === 'files.publish' || row.action === 'files.create') {
+        const minute = String(row.timestamp || '').slice(0, 16) // "YYYY-MM-DDTHH:MM"
+        const batchKey = `${row.projectId}:${date}:${minute}`
+        if (seenBatchKeys.has(batchKey)) {
+          countThisRow = false
+        } else {
+          seenBatchKeys.add(batchKey)
+        }
+      }
+      if (countThisRow) {
+        days[date] = (days[date] || 0) + 1
+        breakdown[category] += 1
+      }
     }
     if (activity.length < 80) {
       activity.push({

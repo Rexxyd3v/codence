@@ -82,7 +82,7 @@ export default function EmailAction({ action, verify = verifyEmailAction, finish
               </form>
             </>
           )}
-          {complete && <AuthFeedback title={title}>{resetting ? 'Your new password is saved. You can now sign in.' : 'Your email change has been confirmed.'}</AuthFeedback>}
+          {complete && <AuthFeedback title={title}>{resetting ? 'Your new password is saved. You can now sign in.' : action.mode === 'verifyEmail' ? 'Your email is verified. You can now sign in to Codence.' : 'Your email change has been confirmed.'}</AuthFeedback>}
           {state.status === 'invalid' && <AuthFeedback tone="error" title="Invalid or expired link">{state.message}</AuthFeedback>}
           {(complete || state.status === 'invalid') && <a className="button button-primary auth-action-link" href={state.status === 'invalid' ? '/#reset-password' : '/#sign-in'}>{state.status === 'invalid' ? 'Request a new link' : 'Back to sign in'}</a>}
           {!complete && <p className="auth-switch"><a href="/#sign-in">Back to sign in</a></p>}

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { compareCode } from '../data/codeDiff.js'
 import { Avatar, Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
+import { FileIcon, getFileMeta } from '../components/FileIcon.jsx'
 import { CodeBlock, CodeEditor } from '../components/Code.jsx'
 import { uploadLimits } from '../data/uploadLimits.js'
 import { readTextFile } from '../data/readTextFile.js'
@@ -28,9 +29,11 @@ export function TaskSelect({ tasks, value, onChange }) {
   )
 }
 
-function FilePicker({ file, batch, onPick, onPickFolder, reading }) {
+function FilePicker({ file, batch, onPick, onPickFolder, onRemoveFile, reading }) {
   const input = useRef(null)
   const directory = useRef(null)
+  const fileMeta = file ? getFileMeta(file.name) : null
+  const totalBatchBytes = batch ? batch.reduce((sum, entry) => sum + (entry.size || 0), 0) : 0
   return (
     <div
       className={onPickFolder ? 'drop-zone drop-zone-folder' : 'drop-zone'}
@@ -39,11 +42,26 @@ function FilePicker({ file, batch, onPick, onPickFolder, reading }) {
         event.preventDefault()
         if (reading) return
         const files = event.dataTransfer.files
-        if (onPickFolder && files.length > 1) onPickFolder(files)
+        if (!files?.length) return
+        if (onPickFolder) onPickFolder(files, { isFolder: false })
         else onPick(files[0])
       }}
     >
-      <Icon name="upload-large" />
+      {!reading && file ? (
+        <FileIcon filename={file.name} size="lg" />
+      ) : !reading && batch ? (
+        batch.some(entry => entry.relativePath.includes('/')) ? (
+          <Icon name="folder-active" className="drop-zone-folder-icon" />
+        ) : (
+          <div className="drop-zone-file-stack" aria-hidden="true">
+            {batch.slice(0, 3).map(entry => (
+              <FileIcon key={entry.relativePath} filename={entry.relativePath} size="md" />
+            ))}
+          </div>
+        )
+      ) : (
+        <Icon name="upload-large" />
+      )}
       {reading ? (
         <strong className="actions justify-center" role="status">
           <Spinner />
@@ -60,12 +78,51 @@ function FilePicker({ file, batch, onPick, onPickFolder, reading }) {
                 : 'Drop a file here or browse'}
         </strong>
       )}
-      <p>
-        {onPickFolder
-          ? 'Choose the source files you want to share.'
-          : 'Choose the file you edited on your computer.'}
-      </p>
-      <input ref={input} type="file" hidden onChange={event => onPick(event.target.files[0])} />
+      {!reading && file ? (
+        <p className="drop-zone-file-meta">
+          <Badge>{fileMeta.label}</Badge>
+          <span>{fileMeta.category}</span>
+          {typeof file.size === 'number' && (
+            <span>· {(file.size / 1024).toFixed(1)} KB</span>
+          )}
+          {onRemoveFile && (
+            <button
+              type="button"
+              className="drop-zone-remove"
+              aria-label={`Remove ${file.name}`}
+              onClick={onRemoveFile}
+            >
+              Remove
+            </button>
+          )}
+        </p>
+      ) : !reading && batch ? (
+        <p className="drop-zone-file-meta">
+          <span>{batch.length} source files ready</span>
+          {totalBatchBytes > 0 && (
+            <span>· {(totalBatchBytes / 1024).toFixed(1)} KB total</span>
+          )}
+        </p>
+      ) : (
+        <p>
+          {onPickFolder
+            ? 'Choose the source files you want to share.'
+            : 'Choose the file you edited on your computer.'}
+        </p>
+      )}
+      <input
+        ref={input}
+        type="file"
+        multiple={Boolean(onPickFolder)}
+        hidden
+        onChange={event => {
+          const files = event.target.files
+          if (!files?.length) return
+          if (onPickFolder) onPickFolder(files, { isFolder: false })
+          else onPick(files[0])
+          event.target.value = ''
+        }}
+      />
       {onPickFolder && (
         <input
           ref={directory}
@@ -73,7 +130,10 @@ function FilePicker({ file, batch, onPick, onPickFolder, reading }) {
           webkitdirectory=""
           multiple
           hidden
-          onChange={event => onPickFolder(event.target.files)}
+          onChange={event => {
+            onPickFolder(event.target.files, { isFolder: true })
+            event.target.value = ''
+          }}
         />
       )}
       <div className="actions justify-center">
@@ -83,7 +143,13 @@ function FilePicker({ file, batch, onPick, onPickFolder, reading }) {
           kind={onPickFolder ? 'primary' : 'compact'}
           onClick={() => input.current.click()}
         >
-          {file ? 'Choose another file' : 'Choose file'}
+          {file || batch
+            ? onPickFolder
+              ? 'Add more files'
+              : 'Choose another file'
+            : onPickFolder
+              ? 'Choose files'
+              : 'Choose file'}
         </Button>
         {onPickFolder && (
           <Button disabled={reading} icon="folder-button" onClick={() => directory.current.click()}>
@@ -154,37 +220,53 @@ export function Upload({
     }
   }
 
-  async function pickFolder(selection) {
-    const selected = Array.from(selection)
+  async function pickFolder(selection, { isFolder = true } = {}) {
+    const selected = Array.from(selection || [])
     if (!selected.length) return
-    const files = selected.filter(file => !skipFolderFile(file))
-    setSkipped(selected.length - files.length)
-    setBatch(null)
-    setPicked(null)
+    const files = isFolder ? selected.filter(entry => !skipFolderFile(entry)) : selected
+    setSkipped(isFolder ? selected.length - files.length : 0)
     if (!files.length) {
+      setBatch(null)
+      setPicked(null)
       setError('No source files found. Choose a folder with text files.')
       return
     }
-    if (
-      files.length > maxFiles ||
-      files.some(file => file.size > fileBytes) ||
-      files.reduce((total, file) => total + file.size, 0) > batchBytes
-    ) {
-      setError(
-        `Choose up to ${maxFiles} text files totaling ${batchLimit}, with each file up to ${fileLimit}.`
-      )
+    if (files.some(entry => entry.size > fileBytes)) {
+      setError(`Choose text files up to ${fileLimit} each.`)
       return
     }
+    const existing = isFolder
+      ? []
+      : batch
+        ? batch
+        : picked
+          ? [{ ...picked, relativePath: picked.name }]
+          : []
     setReading(true)
     try {
-      const entries = await Promise.all(
-        files.map(async file => ({
-          ...(await readTextFile(file)),
-          relativePath: file.webkitRelativePath || file.name,
+      const incoming = await Promise.all(
+        files.map(async entry => ({
+          ...(await readTextFile(entry)),
+          relativePath: entry.webkitRelativePath || entry.name,
         }))
       )
-      setBatch(entries)
-      setPicked(null)
+      const byPath = new Map(existing.map(entry => [entry.relativePath, entry]))
+      for (const entry of incoming) byPath.set(entry.relativePath, entry)
+      const merged = [...byPath.values()]
+      const totalBytes = merged.reduce((total, entry) => total + (entry.size || 0), 0)
+      if (merged.length > maxFiles || totalBytes > batchBytes) {
+        setError(
+          `Choose up to ${maxFiles} text files totaling ${batchLimit}, with each file up to ${fileLimit}.`
+        )
+        return
+      }
+      if (merged.length === 1 && !merged[0].relativePath.includes('/')) {
+        setPicked(merged[0])
+        setBatch(null)
+      } else {
+        setBatch(merged)
+        setPicked(null)
+      }
       setError('')
     } catch (error) {
       setError(error.message || 'The selected files could not be opened.')
@@ -284,10 +366,11 @@ export function Upload({
             batch={mode === 'new' && batch}
             onPick={pick}
             onPickFolder={mode === 'new' ? pickFolder : null}
+            onRemoveFile={mode === 'new' ? () => { setPicked(null); setError('') } : undefined}
             reading={reading}
           />
           <p className="muted">
-            Up to {fileLimit} per text file. Folder uploads allow {maxFiles} files totaling{' '}
+            Up to {fileLimit} per text file. Multi-file and folder uploads allow {maxFiles} files totaling{' '}
             {batchLimit}.
           </p>
           {mode === 'new' && skipped > 0 && (
@@ -339,7 +422,27 @@ export function Upload({
           {batch && mode === 'new' && (
             <ul className="folder-selection">
               {batch.map(entry => (
-                <li key={entry.relativePath}>{entry.relativePath}</li>
+                <li key={entry.relativePath}>
+                  <FileIcon filename={entry.relativePath} size="sm" />
+                  <span className="folder-selection-path">{entry.relativePath}</span>
+                  <span className="muted">{(entry.size / 1024).toFixed(1)} KB</span>
+                  <button
+                    type="button"
+                    className="folder-selection-remove"
+                    aria-label={`Remove ${entry.relativePath}`}
+                    onClick={() => {
+                      const next = batch.filter(item => item.relativePath !== entry.relativePath)
+                      if (next.length === 1 && !next[0].relativePath.includes('/')) {
+                        setPicked(next[0])
+                        setBatch(null)
+                      } else {
+                        setBatch(next.length ? next : null)
+                      }
+                    }}
+                  >
+                    ×
+                  </button>
+                </li>
               ))}
             </ul>
           )}
@@ -386,7 +489,7 @@ export function Upload({
           <section className="panel padded upload-aside">
             <h2>Selected file</h2>
             <div className="actions upload-file">
-              <Icon name="code-card" />
+              <FileIcon filename={picked?.name || path} size="md" />
               <strong>{picked?.name || 'No file selected'}</strong>
               {picked && <Badge>{(picked.size / 1024).toFixed(1)} KB</Badge>}
             </div>
@@ -421,7 +524,7 @@ export function Duplicate({ draft, go, onUpdate }) {
           <input readOnly value={draft.path.split('/').slice(0, -1).join('/') || 'Project root'} />
         </label>
         <div className="actions upload-file">
-          <Icon name="code-card" />
+          <FileIcon filename={name} size="md" />
           <strong>{name}</strong>
           <Badge>Already exists</Badge>
         </div>

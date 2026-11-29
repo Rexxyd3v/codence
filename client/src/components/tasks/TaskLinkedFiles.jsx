@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Button, Icon } from '../ui.jsx'
+import { FileIcon } from '../FileIcon.jsx'
 import { readTextFile } from '../../data/readTextFile.js'
 import { uploadLimits } from '../../data/uploadLimits.js'
 import { linkedTaskFiles } from '../../data/taskFiles.js'
@@ -122,7 +123,7 @@ export default function TaskLinkedFiles({
               disabled={!task}
               onClick={() => openFile(file.path, 'files')}
             >
-              <Icon name="file" />
+              <FileIcon filename={file.name} size="sm" />
               <span>
                 <strong>{file.name}</strong>
                 <small>{file.path}</small>
@@ -253,7 +254,7 @@ export default function TaskLinkedFiles({
           {picked && (
             <div className="task-attachment stack-form">
               <div className="task-picked-file">
-                <Icon name="file" />
+                <FileIcon filename={picked.name} size="sm" />
                 <span>
                   <strong>{picked.name}</strong>
                   <small>

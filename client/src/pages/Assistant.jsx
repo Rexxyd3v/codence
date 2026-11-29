@@ -34,6 +34,9 @@ const assistantLanguages = {
   cxx: 'cpp',
   h: 'c',
   hpp: 'cpp',
+  ino: 'cpp',
+  arduino: 'cpp',
+  pde: 'cpp',
   javascript: 'javascript',
   js: 'javascript',
   jsx: 'jsx',
@@ -60,7 +63,7 @@ const assistantLanguages = {
 
 function AssistantCodeBlock({ code, language }) {
   const prismLanguage = assistantLanguages[language?.toLowerCase()] || language?.toLowerCase() || 'plain'
-  const languageLabel = ({ cpp: 'C++', c: 'C', js: 'JavaScript', ts: 'TypeScript', py: 'Python', rs: 'Rust', md: 'Markdown', yml: 'YAML', sh: 'Shell' })[language?.toLowerCase()] || language
+  const languageLabel = ({ cpp: 'C++', c: 'C', ino: 'Arduino', arduino: 'Arduino', js: 'JavaScript', ts: 'TypeScript', py: 'Python', rs: 'Rust', md: 'Markdown', yml: 'YAML', sh: 'Shell' })[language?.toLowerCase()] || language
   const lines = useTokenize({
     prism: Prism,
     code,
