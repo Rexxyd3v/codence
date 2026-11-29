@@ -37,6 +37,7 @@ const settingLinks = [
 export const pageNames = {
   account: 'Profile',
   profile: 'User profile',
+  'public-project': 'Public project',
   join: 'Join project',
   overview: 'Overview',
   files: 'Files',

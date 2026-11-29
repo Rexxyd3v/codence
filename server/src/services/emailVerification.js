@@ -34,12 +34,22 @@ export async function sendVerificationEmail(service, email) {
   try {
     generated = await service.generateEmailVerificationLink(email)
   } catch (error) {
-    const code = error.code || error.errorInfo?.code || ''
-    const message = String(error.message || '')
+    const code = String(error.code || error.errorInfo?.code || '')
+    const message = String(error.message || error.errorInfo?.message || '')
     console.error('Verification link generation failed:', code || message)
-    if (code === 'auth/too-many-requests' || message.includes('TOO_MANY_ATTEMPTS_TRY_LATER'))
-      fail(429, 'Verification email was just sent. Please wait a minute before requesting another.')
-    fail(502, 'Could not create the verification link. Please try again.')
+    if (
+      code === 'auth/too-many-requests' ||
+      /TOO_MANY_ATTEMPTS|RESET_PASSWORD_EXCEED_LIMIT|QUOTA_EXCEEDED/i.test(message)
+    ) {
+      fail(
+        429,
+        'A verification email was just sent. Please check your inbox or spam folder, or wait 1 minute before requesting another.'
+      )
+    }
+    fail(
+      502,
+      'We couldn’t send a new verification link right now. Please wait a minute, check your inbox or spam folder, and try again.'
+    )
   }
 
   const link = codenceVerificationLink(generated, config.origin)

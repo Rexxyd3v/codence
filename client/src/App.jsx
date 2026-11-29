@@ -17,6 +17,7 @@ import { assistantHistory } from '../../shared/assistantHistory.mjs'
 import { useProjectSync } from './hooks/useProjectSync.js'
 import { Account, JoinProject } from './pages/Account.jsx'
 import UserProfile from './pages/UserProfile.jsx'
+import PublicProject from './pages/PublicProject.jsx'
 import Settings from './pages/Settings.jsx'
 import WorkspaceLoading from './components/WorkspaceLoading.jsx'
 import { Button, OperationBusy, Spinner } from './components/ui.jsx'
@@ -58,6 +59,7 @@ function WorkspaceApp() {
   const theme = savedTheme === 'light' ? 'light' : 'dark'
   const displayedTheme = user ? theme : 'dark'
   const [projects, setProjects] = useState([])
+  const [publicProject, setPublicProject] = useState(null)
   const [projectId, setProjectId] = useState('')
   const [providerId, setProviderId] = useState('gemini')
   const [aiSettings, setAiSettings] = useState(null)
@@ -379,6 +381,17 @@ function WorkspaceApp() {
     setSelectedPath('')
     setPending(null)
     go('overview')
+  }
+
+  async function openPublicProject(id, fromUserId = '') {
+    if (projects.some(entry => entry.id === String(id))) {
+      await selectProject(id)
+      return
+    }
+    const detail = await perform(() => api('/projects/' + id), 'Opening public project…')
+    if (!detail) return
+    setPublicProject({ detail, fromUserId })
+    go('public-project')
   }
 
   async function createProject(name, description, visibility = 'private') {
@@ -767,13 +780,6 @@ function WorkspaceApp() {
     return perform(() => session.refresh(session.account, true), 'Checking email verification…')
   }
 
-  function resendVerification() {
-    return perform(async () => {
-      await verifyEmail()
-      return true
-    })
-  }
-
   async function joinProject() {
     if (!invitation) return
     const joined = await perform(() =>
@@ -889,8 +895,6 @@ function WorkspaceApp() {
               return true
             }, 'Updating profile photo…')
           }}
-          resendVerification={resendVerification}
-          refreshAccount={refreshAccount}
           updateProfile={async changes => {
             const profile = await api('/me', { method: 'PATCH', body: changes })
             await session.refresh(session.account, changes.displayName !== undefined)
@@ -905,7 +909,18 @@ function WorkspaceApp() {
           targetUserId={route.params.get('user')}
           currentUserId={user.id}
           loadUserProfile={loadUserProfile}
-          selectProject={selectProject}
+          selectProject={id => openPublicProject(id, route.params.get('user'))}
+          go={go}
+        />
+      )
+      break
+    case 'public-project':
+      screen = (
+        <PublicProject
+          project={publicProject?.detail}
+          backToProfile={() =>
+            publicProject?.fromUserId ? openUserProfile(publicProject.fromUserId) : go('account')
+          }
           go={go}
         />
       )

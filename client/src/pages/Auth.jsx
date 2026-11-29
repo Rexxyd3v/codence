@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Brand, Button, Icon, Spinner } from '../components/ui.jsx'
 import AuthBackdrop from '../components/AuthBackdrop.jsx'
 import AnimatedLogo from '../components/AnimatedLogo.jsx'
@@ -24,7 +24,14 @@ export default function Auth({ page }) {
   const [notice, setNotice] = useState('')
   const [errorTitle, setErrorTitle] = useState('')
   const [verificationEmail, setVerificationEmail] = useState('')
+  const [resendCooldown, setResendCooldown] = useState(0)
   const [unverifiedIdentifier, setUnverifiedIdentifier] = useState('')
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = setTimeout(() => setResendCooldown(value => value - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [resendCooldown])
 
   async function run(action, work) {
     setError('')
@@ -61,6 +68,7 @@ export default function Auth({ page }) {
       } else if (creating) {
         const result = await register({ ...fields, email: fields.email.trim() })
         setVerificationEmail(result.email)
+        setResendCooldown(60)
       } else {
         const identifier = fields.identifier.trim()
         try {
@@ -113,23 +121,28 @@ export default function Auth({ page }) {
           )}
           {verificationEmail ? (
             <div className="stack-form auth-form">
-              <AuthFeedback tone="info" title="Check your inbox">
-                Open the verification link sent to <strong>{verificationEmail}</strong> (check your spam folder too) before signing in.
+              <AuthFeedback tone="info" title="Check your inbox or spam">
+                Open the verification link sent to <strong>{verificationEmail}</strong> to activate your account, then return here to sign in.
               </AuthFeedback>
               {notice && <AuthFeedback tone="info" title="Verification email sent">{notice}</AuthFeedback>}
               {error && <p className="auth-feedback form-error" role="alert">{error}</p>}
               <Button
                 kind="secondary"
                 busy={busy === 'resend'}
-                disabled={Boolean(busy)}
+                disabled={Boolean(busy) || resendCooldown > 0}
                 onClick={() =>
                   run('resend', async () => {
                     await resendVerificationEmail(verificationEmail)
-                    setNotice('A new verification link was sent to your email.')
+                    setResendCooldown(60)
+                    setNotice('A new verification link was sent. Check your inbox or spam folder.')
                   })
                 }
               >
-                {busy === 'resend' ? 'Sending…' : 'Resend verification email'}
+                {busy === 'resend'
+                  ? 'Sending…'
+                  : resendCooldown > 0
+                    ? `Resend available in ${resendCooldown}s`
+                    : 'Resend verification email'}
               </Button>
               <a className="button button-primary auth-action-link" href="#sign-in">
                 Go to sign in
