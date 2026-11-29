@@ -30,6 +30,10 @@ function saveIds(key, ids) {
   }
 }
 
+function isUnread(item, read) {
+  return !item.passive && !read.includes(item.id)
+}
+
 export default function Notifications({
   project,
   user,
@@ -61,7 +65,7 @@ export default function Notifications({
   const [selected, setSelected] = useState([])
   const [deletion, setDeletion] = useState(null)
   const items = projectNotifications(project, user).filter(item => !deleted.includes(item.id))
-  const unread = items.filter(item => !read.includes(item.id)).length
+  const unread = items.filter(item => isUnread(item, read)).length
   const visible = filter === 'all' ? items : items.filter(item => item.category === filter)
   const selectedIds = visible.filter(item => selected.includes(item.id)).map(item => item.id)
   const allSelected = visible.length > 0 && selectedIds.length === visible.length
@@ -246,7 +250,7 @@ export default function Notifications({
             <button
               type="button"
               disabled={!unread}
-              onClick={() => markRead(items.map(item => item.id))}
+              onClick={() => markRead(items.filter(item => !item.passive).map(item => item.id))}
             >
               Mark all as read
             </button>
@@ -330,7 +334,7 @@ export default function Notifications({
                     type="button"
                     className={
                       'notification-row' +
-                      (read.includes(item.id) ? '' : ' is-unread') +
+                      (isUnread(item, read) ? ' is-unread' : '') +
                       (selecting ? ' is-selecting' : '') +
                       (selecting && selected.includes(item.id) ? ' is-selected' : '')
                     }
@@ -353,7 +357,7 @@ export default function Notifications({
                       <small>{item.detail}</small>
                       {item.date && <small>{item.date}</small>}
                     </span>
-                    {!read.includes(item.id) && (
+                    {isUnread(item, read) && (
                       <span className="notification-unread-dot" aria-label="Unread" />
                     )}
                   </button>

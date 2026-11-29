@@ -59,6 +59,7 @@ export function projectNotifications(project, user) {
     items.push({
       id: activityNotificationId(entry),
       category: 'updates',
+      passive: true,
       label: 'Project update',
       title: entry.path.split('/').at(-1),
       description: entry.author + ' ' + entry.action,
