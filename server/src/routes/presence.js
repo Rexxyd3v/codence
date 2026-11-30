@@ -1,7 +1,5 @@
 import { Router } from 'express'
-import { projectMember } from '../services/permissions.js'
 
-// In-memory store: { [projectId]: { [memberId]: lastSeenMs } }
 const heartbeats = new Map()
 
 const ONLINE_TIMEOUT_MS = 35_000
