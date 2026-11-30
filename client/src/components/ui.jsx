@@ -62,11 +62,11 @@ export function Button({
   )
 }
 
-export function Avatar({ name, photoURL }) {
+export function Avatar({ name, photoURL, online }) {
   const [failedPhoto, setFailedPhoto] = useState(null)
   const showPhoto = photoURL && photoURL !== failedPhoto
   return (
-    <span className="avatar" aria-hidden="true">
+    <span className={`avatar${online ? ' avatar-online' : ''}`} aria-hidden="true">
       {showPhoto ? (
         <img
           src={photoURL}

@@ -15,6 +15,7 @@ import { hasProjectChats, recentChats, useChatHistory } from './hooks/useChatHis
 import { selectedLines } from '../../shared/selectedLines.mjs'
 import { assistantHistory } from '../../shared/assistantHistory.mjs'
 import { useProjectSync } from './hooks/useProjectSync.js'
+import { usePresence } from './hooks/usePresence.js'
 import { Account, JoinProject } from './pages/Account.jsx'
 import UserProfile from './pages/UserProfile.jsx'
 import PublicProject from './pages/PublicProject.jsx'
@@ -314,6 +315,12 @@ function WorkspaceApp() {
     revision: project.revision,
     onProject: rememberProject,
     onRemoved: forgetProject,
+  })
+
+  const onlineIds = usePresence({
+    account: user ? session.account : null,
+    projectId: project.id,
+    userId: user?.id,
   })
 
   async function refreshNotifications() {
@@ -1087,6 +1094,7 @@ function WorkspaceApp() {
           project={project}
           go={go}
           user={user}
+          onlineIds={onlineIds}
           openUserProfile={openUserProfile}
           updateVisibility={
             project.canManage
@@ -1221,6 +1229,7 @@ function WorkspaceApp() {
         openFile={openFile}
         refreshNotifications={project.id ? refreshNotifications : undefined}
         syncStatus={project.id ? syncStatus : undefined}
+        onlineIds={onlineIds}
       >
         {busy && (
           <div className="operation-status" role="status">

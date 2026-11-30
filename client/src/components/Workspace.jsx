@@ -97,6 +97,7 @@ export default function Workspace({
   openFile,
   refreshNotifications,
   syncStatus,
+  onlineIds = new Set(),
 }) {
   const active = reviewFromInbox && ['review-upload', 'conflict'].includes(page)
     ? 'reviews' : activePage(page)
@@ -145,7 +146,7 @@ export default function Workspace({
           href="#account"
           title="Open profile"
         >
-          <Avatar name={user.name} photoURL={user.photoURL} />
+          <Avatar name={user.name} photoURL={user.photoURL} online={onlineIds.has(user.id)} />
           <span>
             <strong>{user.name}</strong>
             <small>Student workspace</small>

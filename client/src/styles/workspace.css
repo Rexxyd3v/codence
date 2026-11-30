@@ -13,6 +13,7 @@
 .sidebar .nav-link[aria-current="page"]::after { @apply ml-auto size-[5px] shrink-0 rounded-full; content: ""; background: var(--ink); }
 .sidebar-profile { @apply mt-auto flex items-center gap-2.5 rounded-lg px-1.5 py-1 text-left; font-size: 13px; }
 .sidebar-profile:hover { background: var(--soft); }
+.sidebar-profile .avatar-online::after { border-color: var(--side); }
 .workspace-body { @apply min-w-0; }
 .topbar { @apply flex min-h-[67px] items-center justify-between gap-4 border-b px-8; border-color: var(--line); background: var(--surface); }
 .breadcrumbs, .topbar-actions { @apply flex items-center gap-2.5; color: var(--muted); font-size: 13px; }
@@ -74,6 +75,20 @@
 .profile-photo-details p { margin-top: 5px; font-size: 13px; line-height: 1.6; }
 .settings-page > section + section { @apply mt-4; }
 .settings-page h2 + p { @apply mt-1; font-size: 13px; }
+.avatar-online { position: relative; overflow: visible; }
+.avatar-online::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #22c55e;
+  border: 2px solid var(--surface);
+  pointer-events: none;
+}
+.member-profile-link:hover .avatar-online::after { border-color: var(--soft); }
 .theme-options { @apply grid grid-cols-2 gap-3; }
 .theme-option { @apply cursor-pointer rounded-lg border p-3; border-color: var(--line); }
 .theme-option:hover { background: var(--soft); }

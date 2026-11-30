@@ -116,7 +116,7 @@ function EditAccess({ member, save, close }) {
   )
 }
 
-export function Members({ project, go, user, manage, openUserProfile, updateVisibility }) {
+export function Members({ project, go, user, onlineIds = new Set(), manage, openUserProfile, updateVisibility }) {
   const [editing, setEditing] = useState(false)
   const [memberId, setMemberId] = useState(null)
   const [confirmation, setConfirmation] = useState(null)
@@ -172,12 +172,12 @@ export function Members({ project, go, user, manage, openUserProfile, updateVisi
                         onClick={() => openUserProfile(member.id)}
                         title={`View ${member.name}'s profile`}
                       >
-                        <Avatar name={member.name} photoURL={member.photoURL} />
+                        <Avatar name={member.name} photoURL={member.photoURL} online={onlineIds.has(member.id)} />
                         <strong>{member.name}</strong>
                       </button>
                     ) : (
                       <span className="actions">
-                        <Avatar name={member.name} photoURL={member.photoURL} />
+                        <Avatar name={member.name} photoURL={member.photoURL} online={onlineIds.has(member.id)} />
                         <strong>{member.name}</strong>
                       </span>
                     )}

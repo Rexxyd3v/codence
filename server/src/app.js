@@ -8,6 +8,7 @@ import { store as mysqlStore } from './db/store.js'
 import { accountRoutes } from './routes/accounts.js'
 import { projectRoutes } from './routes/projects.js'
 import { assistantRoutes } from './routes/assistant.js'
+import { presenceRoutes } from './routes/presence.js'
 import { fail } from './services/validation.js'
 
 const clientBuild = fileURLToPath(new URL('../../client/dist/', import.meta.url))
@@ -43,6 +44,7 @@ export function createApp({
     next()
   }
   app.use('/api', projectRoutes(store, authenticate, { firebaseAuth }))
+  app.use('/api', presenceRoutes(authenticate))
   app.use(express.json({ limit: '2mb' }))
   app.use('/api', healthRoutes)
   app.use('/api', accountRoutes(store, authenticate, { firebaseAuth, defer }))
