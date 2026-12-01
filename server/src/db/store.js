@@ -57,6 +57,24 @@ async function projectDatabaseReady() {
   }
 }
 
+let presenceTableReady = false
+async function ensurePresenceTable(pool = database()) {
+  if (presenceTableReady) return true
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS user_presence (
+        user_id VARCHAR(128) COLLATE utf8mb4_bin PRIMARY KEY,
+        last_seen BIGINT UNSIGNED NOT NULL,
+        INDEX idx_last_seen (last_seen)
+      ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci
+    `)
+    presenceTableReady = true
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const store = {
   async allowAuthAttempt(key, windowSeconds, max) {
     const pool = database()
@@ -577,5 +595,37 @@ export const store = {
       projects,
       ...summary,
     }
+  },
+  async touchUserPresence(projectId, userId, now, since) {
+    const pool = database()
+    if (!(await ensurePresenceTable(pool))) return null
+    await pool.execute(
+      `INSERT INTO user_presence (user_id, last_seen) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE last_seen = VALUES(last_seen)`,
+      [userId, now]
+    )
+    return store.onlineProjectMembers(projectId, since)
+  },
+  async onlineProjectMembers(projectId, since) {
+    const pool = database()
+    if (!(await ensurePresenceTable(pool))) return null
+    const key = projectKey(projectId)
+    const [rows] = await pool.execute(
+      `
+        SELECT pm.user_id AS userId
+        FROM projects p
+        JOIN project_members pm ON pm.project_id = p.id
+        JOIN user_presence up ON up.user_id = pm.user_id
+        WHERE p.${key.column} = ? AND up.last_seen >= ?
+      `,
+      [key.value, since]
+    )
+    return rows.map(row => row.userId)
+  },
+  async clearUserPresence(userId) {
+    const pool = database()
+    if (!(await ensurePresenceTable(pool))) return false
+    await pool.execute('DELETE FROM user_presence WHERE user_id = ?', [userId])
+    return true
   },
 }

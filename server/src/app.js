@@ -44,7 +44,7 @@ export function createApp({
     next()
   }
   app.use('/api', projectRoutes(store, authenticate, { firebaseAuth }))
-  app.use('/api', presenceRoutes(authenticate))
+  app.use('/api', presenceRoutes(store, authenticate))
   app.use(express.json({ limit: '2mb' }))
   app.use('/api', healthRoutes)
   app.use('/api', accountRoutes(store, authenticate, { firebaseAuth, defer }))

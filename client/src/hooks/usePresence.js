@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { request } from '../services/api.js'
 
-const HEARTBEAT_INTERVAL = 20_000
-const POLL_INTERVAL = 20_000
+const HEARTBEAT_INTERVAL = 15_000
+const POLL_INTERVAL = 5_000
 
 /**
- * usePresence — sends a heartbeat while the tab/window is open, clears it on
- * tab close or sign-out, and polls for online members.
+ * usePresence — sends a global user heartbeat while the tab/window is open,
+ * clears it on tab close or sign-out, and polls for online members of the
+ * active project (regardless of which project each member is currently viewing).
  * Returns a Set of online member IDs (always includes the current user).
  */
 export function usePresence({ account, projectId, userId }) {
@@ -15,12 +16,39 @@ export function usePresence({ account, projectId, userId }) {
   const pollRef = useRef(null)
   const tokenRef = useRef('')
 
+  // Clear global presence only when closing the tab/window or signing out
+  useEffect(() => {
+    if (!account || !userId) return
+
+    function leave() {
+      const token = tokenRef.current
+      if (!token) return
+      fetch('/api/presence', {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer ' + token },
+        keepalive: true,
+      }).catch(() => {})
+    }
+
+    window.addEventListener('pagehide', leave)
+    return () => {
+      window.removeEventListener('pagehide', leave)
+      leave()
+    }
+  }, [account, userId])
+
   useEffect(() => {
     if (!account || !projectId || !userId) return
 
     const path = '/projects/' + encodeURIComponent(projectId) + '/presence'
     const opts = { account }
     let stopped = false
+
+    function applyOnline(list) {
+      if (!stopped && Array.isArray(list)) {
+        setOnlineIds(new Set([userId, ...list]))
+      }
+    }
 
     async function refreshToken() {
       try {
@@ -32,43 +60,29 @@ export function usePresence({ account, projectId, userId }) {
       if (stopped) return
       await refreshToken()
       if (stopped) return
-      try { await request(path, { ...opts, method: 'POST' }) } catch { /* ignore */ }
+      try {
+        const data = await request(path, { ...opts, method: 'POST' })
+        applyOnline(data?.online)
+      } catch { /* ignore */ }
     }
 
     async function poll() {
       if (stopped) return
       try {
         const data = await request(path, opts)
-        if (!stopped && Array.isArray(data?.online)) {
-          setOnlineIds(new Set([userId, ...data.online]))
-        }
+        applyOnline(data?.online)
       } catch { /* ignore */ }
     }
 
-    function leave() {
-      const token = tokenRef.current
-      if (!token) return
-      fetch('/api' + path, {
-        method: 'DELETE',
-        headers: { Authorization: 'Bearer ' + token },
-        keepalive: true,
-      }).catch(() => {})
-    }
-
     heartbeat()
-    poll()
 
     timerRef.current = setInterval(heartbeat, HEARTBEAT_INTERVAL)
     pollRef.current = setInterval(poll, POLL_INTERVAL)
 
     function resume() {
-      if (!document.hidden) {
-        heartbeat()
-        poll()
-      }
+      if (!document.hidden) heartbeat()
     }
     window.addEventListener('focus', resume)
-    window.addEventListener('pagehide', leave)
     document.addEventListener('visibilitychange', resume)
 
     return () => {
@@ -76,9 +90,7 @@ export function usePresence({ account, projectId, userId }) {
       clearInterval(timerRef.current)
       clearInterval(pollRef.current)
       window.removeEventListener('focus', resume)
-      window.removeEventListener('pagehide', leave)
       document.removeEventListener('visibilitychange', resume)
-      leave()
     }
   }, [account, projectId, userId])
 
