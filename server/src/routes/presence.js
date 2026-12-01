@@ -2,7 +2,7 @@ import { Router } from 'express'
 
 const heartbeats = new Map()
 
-const ONLINE_TIMEOUT_MS = 35_000
+const ONLINE_TIMEOUT_MS = 90_000
 
 function projectHeartbeats(projectId) {
   if (!heartbeats.has(projectId)) heartbeats.set(projectId, new Map())
@@ -30,6 +30,12 @@ export function presenceRoutes(authenticate) {
       else map.delete(id)
     }
     response.json({ online })
+  })
+
+  // DELETE /projects/:id/presence — mark member offline on tab close / sign-out
+  router.delete('/projects/:id/presence', (request, response) => {
+    projectHeartbeats(request.params.id).delete(request.identity.id)
+    response.sendStatus(204)
   })
 
   return router
