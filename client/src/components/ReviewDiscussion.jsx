@@ -1,14 +1,7 @@
 import { useId, useState } from 'react'
 import { Avatar, Button } from './ui.jsx'
 import ReviewLineThread, { inlineThreads } from './ReviewLineThread.jsx'
-
-function commentPhoto(comment, members) {
-  const member = comment.authorId
-    ? members.find(person => person.id === comment.authorId || person.email === comment.authorId) : null
-  const legacy = !comment.authorId || !members.some(person => person.id)
-    ? members.find(person => person.name === comment.author) : null
-  return member?.photoURL || legacy?.photoURL || comment.photoURL
-}
+import { resolveMember } from '../data/storage.js'
 
 export default function ReviewDiscussion({ comments = [], note, canComment, onPost, title = 'Review discussion', authorId, unavailable = false,
   authorLabel = 'Author', otherLabel = 'Reviewer', commentLabel = 'Add a review comment',
@@ -43,15 +36,18 @@ export default function ReviewDiscussion({ comments = [], note, canComment, onPo
       <header className="panel-heading"><h2 id={id}>{title}</h2><span className="muted">{comments.length} {comments.length === 1 ? 'comment' : 'comments'}</span></header>
       {note && <div className="review-change-note"><strong>What changed and why</strong><p>{note}</p></div>}
       {generalComments.length ? <ol className="review-comments">
-        {generalComments.map(comment => (
+        {generalComments.map(comment => {
+          const author = resolveMember({ members }, null, comment.authorId, comment.author, comment.photoURL)
+          return (
           <li key={comment.id}>
-            <Avatar name={comment.author} photoURL={commentPhoto(comment, members)} />
+            <Avatar name={author.name} photoURL={author.photoURL} />
             <div className="review-comment-copy">
-              <div className="review-comment-meta"><strong>{comment.author}</strong><span>{comment.authorId === authorId ? authorLabel : otherLabel}</span><time dateTime={comment.date}>{new Date(comment.date).toLocaleString()}</time></div>
+              <div className="review-comment-meta"><strong>{author.name}</strong><span>{comment.authorId === authorId ? authorLabel : otherLabel}</span><time dateTime={comment.date}>{new Date(comment.date).toLocaleString()}</time></div>
               <p>{comment.content}</p>
             </div>
           </li>
-        ))}
+          )
+        })}
       </ol> : !comments.length && <p className="review-discussion-empty">{emptyText}</p>}
       {lineThreads.length > 0 && (
         <details className="review-previous-threads">

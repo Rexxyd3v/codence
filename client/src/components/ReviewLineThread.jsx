@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Avatar, Button } from './ui.jsx'
+import { resolveMember } from '../data/storage.js'
 
 export function inlineThreads(comments = []) {
   const threads = comments.filter(comment => comment.anchor).map(comment => ({ ...comment, replies: [] }))
@@ -54,18 +55,21 @@ export default function ReviewLineThread({ threads, anchor, members, onPost, onR
             <strong>{thread.anchor.path} · {thread.anchor.side === 'before' ? `v${thread.anchor.beforeVersion}` : 'After'} · Line {thread.anchor.line}</strong>
             {thread.anchor.excerpt && <code>{thread.anchor.excerpt}</code>}
           </div>}
-          {[thread, ...thread.replies].map(comment => (
+          {[thread, ...thread.replies].map(comment => {
+            const author = resolveMember({ members }, null, comment.authorId, comment.author, comment.photoURL)
+            return (
             <div className="line-thread-comment" key={comment.id}>
-              <Avatar name={comment.author} photoURL={members.find(member => member.id === comment.authorId)?.photoURL || comment.photoURL} />
+              <Avatar name={author.name} photoURL={author.photoURL} />
               <div className="review-comment-copy">
                 <div className="review-comment-meta">
-                  <strong>{comment.author}</strong>
+                  <strong>{author.name}</strong>
                   <time dateTime={comment.date}>{new Date(comment.date).toLocaleString()}</time>
                 </div>
                 <p>{comment.content}</p>
               </div>
             </div>
-          ))}
+            )
+          })}
           <div className="actions line-thread-actions">
             {thread.resolved && <span className="line-thread-resolved">Resolved</span>}
             {onPost && <button type="button" className="text-button" onClick={() => {

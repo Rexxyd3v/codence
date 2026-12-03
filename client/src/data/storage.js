@@ -30,7 +30,7 @@ export function initials(name) {
 
 export function resolveMember(project, user, id, fallbackName, fallbackPhotoURL) {
   const member = project.members?.find(entry =>
-    id ? entry.id === id : fallbackName && entry.name === fallbackName
+    id ? entry.id === id || entry.email === id : fallbackName && entry.name === fallbackName
   )
   const isSelf = Boolean(user?.id && (id ? id === user.id : member?.id === user.id))
   return {
