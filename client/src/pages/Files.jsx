@@ -4,7 +4,7 @@ import { inlineThreads, threadMatches } from '../components/ReviewLineThread.jsx
 import AIReview from '../components/AIReview.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { compareCode } from '../data/codeDiff.js'
-import { resolveMember } from '../data/storage.js'
+import { activityDate, resolveMember } from '../data/storage.js'
 import { strToU8, zipSync } from 'fflate'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
 import { FileIcon } from '../components/FileIcon.jsx'
@@ -523,6 +523,7 @@ export function History({ file, project, user, postComment, resolveThread, go, c
           const target = { path: file.path, version: version.number }
           const canComment = project.reviewCommentsReady !== false && (project.canPublish || (project.canDraft && version.authorId === (user.id || user.email)))
           const author = resolveMember(project, user, version.authorId, version.author, version.photoURL)
+          const versionDate = activityDate(version.date)
           return (
           <Fragment key={version.number}><div className="history-row">
             <Avatar name={author.name} photoURL={author.photoURL} />
@@ -531,7 +532,7 @@ export function History({ file, project, user, postComment, resolveThread, go, c
                 v{version.number} · {author.name}
               </strong>
               <small>
-                {version.date} · {version.note}
+                <time dateTime={versionDate.iso} title={versionDate.full}>{versionDate.label}</time> · {version.note}
               </small>
             </div>
             {index === 0 && previous && (
@@ -609,10 +610,11 @@ export function Review({ file, project, user, postComment, resolveThread, before
         <div className="actions muted">
           {(() => {
             const author = resolveMember(project, user, version.authorId, version.author, version.photoURL)
+            const versionDate = activityDate(version.date)
             return (
               <>
                 <Avatar name={author.name} photoURL={author.photoURL} />
-                {author.name} · {version.date}
+                {author.name} · <time dateTime={versionDate.iso} title={versionDate.full}>{versionDate.label}</time>
               </>
             )
           })()}

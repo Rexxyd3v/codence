@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { compareCode } from '../data/codeDiff.js'
+import { activityDate } from '../data/storage.js'
 import { Avatar, Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
 import { FileIcon, getFileMeta } from '../components/FileIcon.jsx'
 import { CodeBlock, CodeEditor } from '../components/Code.jsx'
@@ -962,7 +963,10 @@ export function Published({ file, project, go }) {
           <Avatar name={version.author} photoURL={version.photoURL} />
           <div>
             <strong>{version.author}</strong>
-            <small>{version.date}</small>
+            <small>{(() => {
+              const published = activityDate(version.date)
+              return <time dateTime={published.iso} title={published.full}>{published.label}</time>
+            })()}</small>
           </div>
           {task && <Badge>{task.title}</Badge>}
         </div>
