@@ -391,11 +391,11 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
   const result = searchable && search?.query === normalized ? search : null
   const accounts = result?.accounts || []
   const expanded = open && accounts.length > 0
-  const emptyMessage = lookup?.type === 'email' ? 'No account found for this email.' :
-    'No matching account. Try a display name, @username, or full email address.'
+  const pendingEmail = Boolean(lookup?.type === 'email' && result && !result.error && !accounts.length)
+  const emptyMessage = 'No matching account. Try a display name, @username, or full email address.'
   const message = result?.error || (searchable && !result ? 'Searching Codence accounts…' :
-    result && !accounts.length ? emptyMessage : '')
-  const invalid = Boolean(result && !accounts.length)
+    result && !accounts.length && !pendingEmail ? emptyMessage : '')
+  const invalid = Boolean(result && !accounts.length && !pendingEmail)
 
   useEffect(() => {
     if (!searchable) return
@@ -403,13 +403,18 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
     const timer = setTimeout(async () => {
       try {
         const { accounts } = await searchRecipients(normalized, controller.signal)
-        if (!controller.signal.aborted) setSearch({ query: normalized, accounts })
+        if (!controller.signal.aborted) {
+          setSearch({ query: normalized, accounts })
+          if (lookup?.type === 'email' && !accounts.length) {
+            onSelect({ id: null, email: normalized, name: normalized.split('@')[0], pending: true })
+          }
+        }
       } catch (error) {
         if (!controller.signal.aborted) setSearch({ query: normalized, accounts: [], error: error.message })
       }
     }, 300)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [normalized, searchable, searchRecipients])
+  }, [lookup?.type, normalized, onSelect, searchable, searchRecipients])
 
   useEffect(() => {
     if (expanded && active >= 0) document.getElementById(`${id}-option-${active}`)?.scrollIntoView({ block: 'nearest' })
@@ -483,8 +488,13 @@ function InviteRecipient({ selected, onSelect, searchRecipients }) {
         )}
       </div>
       <div id={id + '-status'} role="status" className={invalid ? 'form-error' : 'muted'}>
-        {selected ? <div className="invite-account invite-account-selected"><span className="sr-only">Selected teammate </span><InviteAccount account={selected} /></div> :
-          <small>{message || 'Search by display name or username. Use a full email for a new Codence account.'}</small>}
+        {selected?.pending ? (
+          <small>No Codence account yet — we’ll email an invitation to <strong>{selected.email}</strong>. They can join with Google or create an account.</small>
+        ) : selected ? (
+          <div className="invite-account invite-account-selected"><span className="sr-only">Selected teammate </span><InviteAccount account={selected} /></div>
+        ) : (
+          <small>{message || 'Search by display name or username. Enter any email to invite someone new.'}</small>
+        )}
       </div>
     </div>
   )
@@ -506,7 +516,7 @@ export function Invite({ project, go, invite, searchRecipients }) {
     setError('')
     try {
       const result = await invite({
-        recipientId: recipient.id,
+        ...(recipient.id ? { recipientId: recipient.id } : { email: recipient.email }),
         role,
         permissions: role === 'Editor' ? access : undefined,
       })

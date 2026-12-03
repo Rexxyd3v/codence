@@ -551,7 +551,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     const email = emailAddress(recipient.email)
     const role = request.body?.role
     if (!['Editor', 'Viewer'].includes(role)) fail(400, 'Choose Editor or Viewer.')
-    if (project.members.some(member => member.id === recipient.id || member.email === email))
+    if (project.members.some(member => (recipient.id && member.id === recipient.id) || member.email === email))
       fail(409, 'This person is already a project member.')
     project.invites = project.invites.filter(
       invite => !invite.accepted && invite.expiresAt > Date.now() && invite.email !== email
@@ -561,9 +561,9 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     const permissions = role === 'Editor' ? editorPermissions(request.body?.permissions) : null
     const member = projectMember(project, request.identity)
     const invite = {
-      id: randomUUID(), hash: hashInvite(token), email, recipientId: recipient.id, role, permissions,
+      id: randomUUID(), hash: hashInvite(token), email, recipientId: recipient.id || null, role, permissions,
       recipient: {
-        id: recipient.id,
+        id: recipient.id || null,
         name: recipient.name || email.split('@')[0],
         photoURL: recipient.photoURL || null,
       },
@@ -572,7 +572,8 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     }
     project.invites.push(invite)
     recordAudit(project, request.identity, 'invites.create', invite.id, {
-      role, permissions, inviterName: invite.inviter.name, recipientId: recipient.id,
+      role, permissions, inviterName: invite.inviter.name,
+      ...(recipient.id ? { recipientId: recipient.id } : {}),
       recipientName: recipient.name || email.split('@')[0],
       ...(recipient.photoURL?.startsWith('https://') ? { recipientPhotoURL: recipient.photoURL } : {}),
     })
@@ -607,24 +608,26 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     return await store.byEmail(email) || firebaseRecipient(auth => auth.getUserByEmail(email))
   }
 
-  async function registeredRecipient(request) {
+  async function inviteRecipient(request, { allowPendingEmail = false } = {}) {
     memberRole(await store.get(request.params.id), request.identity, 'Owner')
-    let recipient
     if (request.body?.recipientId !== undefined) {
       const id = field(request.body.recipientId, 'Recipient', 128)
-      recipient = await store.user(id) || await firebaseRecipient(auth => auth.getUser(id))
-    } else {
-      recipient = await recipientByEmail(emailAddress(request.body?.email))
+      const recipient = await store.user(id) || await firebaseRecipient(auth => auth.getUser(id))
+      if (!recipient) fail(404, 'Account not found. Ask your teammate to create a Codence account first.')
+      return recipient
     }
-    if (!recipient) fail(404, 'Account not found. Ask your teammate to create a Codence account first.')
-    return recipient
+    const email = emailAddress(request.body?.email)
+    const recipient = await recipientByEmail(email)
+    if (recipient) return recipient
+    if (!allowPendingEmail) fail(404, 'Account not found. Ask your teammate to create a Codence account first.')
+    return { id: null, email, name: email.split('@')[0], photoURL: null }
   }
   const lookupLimit = rateLimit({ windowMs: 60_000, limit: 40,
     keyGenerator: request => request.identity.id,
     message: { error: 'Too many account checks. Wait a minute and try again.' },
   })
   router.post('/projects/:id/invites/recipient', lookupLimit, async (request, response) => {
-    await registeredRecipient(request)
+    await inviteRecipient(request)
     response.json({ found: true })
   })
   router.post('/projects/:id/invites/recipients', lookupLimit, async (request, response) => {
@@ -645,7 +648,7 @@ export function projectRoutes(store, authenticate, { firebaseAuth = firebaseAdmi
     response.json({ accounts: accounts.map(({ id, name, username, email, photoURL }) => ({ id, name, username, email, photoURL })) })
   })
   router.post('/projects/:id/invites', inviteLimit, async (request, response) => {
-    const recipient = await registeredRecipient(request)
+    const recipient = await inviteRecipient(request, { allowPendingEmail: true })
     const config = invitationEmailConfiguration()
     const { project, result: { token, invite } } = await store.change(request.params.id, project => {
       memberRole(project, request.identity, 'Owner')

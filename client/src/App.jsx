@@ -831,7 +831,7 @@ function WorkspaceApp() {
         {signOutDialog}
       </main>
     )
-  if (!user) return <Auth key={page} page={page} />
+  if (!user) return <Auth key={page} page={page} invitation={invitation} />
   if (!user.emailVerified && !user.signInMethods?.includes('Google')) {
     return (
       <main className="workspace-loading">

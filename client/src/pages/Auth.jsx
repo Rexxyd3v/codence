@@ -15,7 +15,7 @@ import {
 
 export const authPages = ['sign-in', 'google', 'email', 'create-account', 'reset-password']
 
-export default function Auth({ page }) {
+export default function Auth({ page, invitation }) {
   const creating = page === 'create-account'
   const resetting = page === 'reset-password'
   const signingIn = !creating && !resetting
@@ -111,7 +111,9 @@ export default function Auth({ page }) {
                   ? 'Set up your profile to join a project.'
                   : resetting
                     ? 'Enter the email address you use for Codence.'
-                    : 'Open your team’s code, changes, and tasks.'}
+                    : invitation
+                      ? 'Continue with Google or sign in to accept your project invitation.'
+                      : 'Open your team’s code, changes, and tasks.'}
             </p>
           </div>
           {!auth && (
@@ -149,7 +151,21 @@ export default function Auth({ page }) {
               </a>
             </div>
           ) : (
-            <form className="stack-form auth-form" onSubmit={submit} noValidate={resetting} onChange={resetting ? () => { setError(''); setNotice(''); setErrorTitle('') } : undefined}>
+            <>
+              {signingIn && invitation && (
+                <button
+                  type="button"
+                  className="google-button"
+                  aria-busy={busy === 'google'}
+                  disabled={Boolean(busy)}
+                  onClick={() => run('google', loginWithGoogle)}
+                >
+                  {busy === 'google' ? <Spinner /> : <Icon name="google" />}
+                  {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
+                </button>
+              )}
+              {signingIn && invitation && <div className="auth-divider"><span>or sign in with email</span></div>}
+              <form className="stack-form auth-form" onSubmit={submit} noValidate={resetting} onChange={resetting ? () => { setError(''); setNotice(''); setErrorTitle('') } : undefined}>
             {creating && (
               <>
                 <label>
@@ -227,6 +243,7 @@ export default function Auth({ page }) {
                     : 'Sign in'}
             </Button>
             </form>
+            </>
           )}
           {!verificationEmail && resetting && error && <div id="reset-email-error" className="auth-notice-wrap"><AuthFeedback tone="error" title={errorTitle}>{error}</AuthFeedback></div>}
           {!verificationEmail && notice && (
@@ -235,7 +252,7 @@ export default function Auth({ page }) {
           {!verificationEmail && resetting && (
             <p className="auth-google-hint">Signed up with Google only? Use Continue with Google to sign in.</p>
           )}
-          {!verificationEmail && !creating && (
+          {!verificationEmail && !creating && !(signingIn && invitation) && (
             <>
               {signingIn && <div className="auth-divider"><span>or</span></div>}
               <button
