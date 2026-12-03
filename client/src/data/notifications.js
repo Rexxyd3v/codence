@@ -1,5 +1,16 @@
 import { activityNotificationId, draftNotificationId, taskNotificationId } from '../../../shared/notificationIds.mjs'
 
+function resolveMember(project, user, id, fallbackName, fallbackPhotoURL) {
+  const member = project.members?.find(entry =>
+    id ? entry.id === id : fallbackName && entry.name === fallbackName
+  )
+  const isSelf = Boolean(user?.id && (id ? id === user.id : member?.id === user.id))
+  return {
+    name: (isSelf ? user.name : undefined) || member?.name || fallbackName || 'A teammate',
+    photoURL: (isSelf ? user.photoURL : undefined) || member?.photoURL || fallbackPhotoURL,
+  }
+}
+
 export function projectNotifications(project, user) {
   const member = project.members?.find(entry => user.id
     ? entry.id === user.id
@@ -56,23 +67,25 @@ export function projectNotifications(project, user) {
   }
 
   for (const entry of project.activity) {
+    const actor = resolveMember(project, user, entry.authorId, entry.author, entry.photoURL)
     items.push({
       id: activityNotificationId(entry),
       category: 'updates',
       passive: true,
       label: 'Project update',
       title: entry.path.split('/').at(-1),
-      description: entry.author + ' ' + entry.action,
+      description: actor.name + ' ' + entry.action,
       detail: entry.note || entry.path,
       date: entry.date,
-      author: entry.author,
-      photoURL: entry.photoURL,
+      author: actor.name,
+      photoURL: actor.photoURL,
       path: entry.path,
     })
   }
 
   for (const event of project.notifications?.items || []) {
-    const actor = event.actorName || project.members.find(member => member.id === event.actorId)?.name || 'A teammate'
+    const resolved = resolveMember(project, user, event.actorId, event.actorName, event.photoURL)
+    const actor = resolved.name
     const base = {
       id: event.id,
       category: 'updates',
@@ -82,7 +95,7 @@ export function projectNotifications(project, user) {
       detail: '',
       date: event.date,
       author: actor,
-      photoURL: event.photoURL,
+      photoURL: resolved.photoURL,
       icon: 'history',
     }
 
