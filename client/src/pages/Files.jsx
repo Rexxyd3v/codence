@@ -10,16 +10,24 @@ import { FileIcon } from '../components/FileIcon.jsx'
 import { CodeBlock, CodeEditor } from '../components/Code.jsx'
 import { FileActionMenu, RemoveEntryDialog } from '../components/FileActions.jsx'
 
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 function downloadZip(project) {
   const entries = Object.fromEntries(
     project.files.map(file => [file.path, strToU8(file.versions[0].content)])
   )
-  const url = URL.createObjectURL(new Blob([zipSync(entries)], { type: 'application/zip' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = project.name + '.zip'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  triggerDownload(new Blob([zipSync(entries)], { type: 'application/zip' }), project.name + '.zip')
+}
+
+function downloadFile(file, version = file.versions[0]) {
+  triggerDownload(new Blob([version.content], { type: 'text/plain;charset=utf-8' }), file.name)
 }
 
 function FileTree({ files, selected, openFile, onRemoveFolder }) {
@@ -395,19 +403,18 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
                 <span className="file-version-label">
                   <span className="file-version-dot" aria-hidden="true" /> Latest · v{version.number}
                 </span>
-                {(project.canDraft || project.canDeleteFiles) && (
-                  <FileActionMenu
-                    label="File actions"
-                    items={[
-                      project.canDraft && { label: 'Edit file', action: () => go('edit-file') },
-                      project.canDeleteFiles && {
-                        label: 'Remove file',
-                        danger: true,
-                        action: () => setRemoval({ type: 'file', path: file.path }),
-                      },
-                    ].filter(Boolean)}
-                  />
-                )}
+                <FileActionMenu
+                  label="File actions"
+                  items={[
+                    { label: 'Download file', action: () => downloadFile(file, version) },
+                    project.canDraft && { label: 'Edit file', action: () => go('edit-file') },
+                    project.canDeleteFiles && {
+                      label: 'Remove file',
+                      danger: true,
+                      action: () => setRemoval({ type: 'file', path: file.path }),
+                    },
+                  ].filter(Boolean)}
+                />
               </div>
             </div>
             {project.canAskAI ? (
