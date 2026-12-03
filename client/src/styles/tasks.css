@@ -134,7 +134,7 @@
 .task-linked-files { @apply mt-4 grid gap-2; }
 .task-linked-files > button { @apply flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-3 text-left; border-color: var(--line); }
 .task-linked-files > button:hover { background: var(--soft); }
-.task-linked-files > button > span:not(.badge) { @apply min-w-0 flex-1; }
+.task-linked-files > button > span:not(.badge):not(.file-type-icon) { @apply min-w-0 flex-1; }
 .task-linked-files strong { @apply block truncate; font-size: 13px; }
 .task-linked-files small { @apply mt-1; font-size: 11px; overflow-wrap: anywhere; }
 .task-linked-empty { @apply mt-5 grid justify-items-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center; border-color: var(--line); }
