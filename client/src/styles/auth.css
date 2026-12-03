@@ -26,60 +26,16 @@
   background: repeating-linear-gradient(90deg, transparent 0 79px, #b7c3d008 80px, transparent 81px);
   mask-image: linear-gradient(90deg, #000, transparent 34%, transparent 66%, #000);
 }
-.auth-matrix {
+.auth-matrix-canvas {
   position: absolute;
   inset: 0;
-  mask-image: linear-gradient(to right, #00000088, #000 12%, #000 21%, #00000066 32%, transparent 40%, transparent 60%, #00000066 68%, #000 79%, #000 88%, #00000088);
-}
-.auth-sign-in .auth-matrix {
-  opacity: .76;
-  mask-image: linear-gradient(to right, #0009, #000 14%, transparent calc(50% - 230px), transparent calc(50% + 230px), #000 86%, #0009);
-}
-.auth-matrix-column {
-  position: absolute;
-  top: 0;
-  width: 18px;
+  width: 100%;
   height: 100%;
-  font-family: 'IBM Plex Mono', monospace;
-  text-align: center;
-  transform: translateX(-50%);
-}
-.auth-matrix-far { filter: blur(.35px); }
-.auth-matrix-track {
-  animation: auth-matrix-fall var(--fall-duration) linear var(--fall-delay) infinite;
-  will-change: transform;
-}
-.auth-matrix-segment {
-  height: var(--stream-height);
-  display: flex;
-  flex-direction: column;
-}
-.auth-matrix-tail {
   display: block;
-  white-space: pre;
-  color: transparent;
-  background: linear-gradient(to bottom, #101215 0%, #424852 28%, #929ba8 65%, #d1d7df 91%, #f0f3f8 100%);
-  background-clip: text;
-  -webkit-background-clip: text;
 }
-.auth-matrix-head {
-  display: block;
-  height: var(--stream-line-height);
-  overflow: hidden;
-  color: #fff;
-  filter: drop-shadow(0 0 5px #e0e7f077);
-}
-.auth-matrix-near .auth-matrix-head { filter: drop-shadow(0 0 7px #e0e7f0aa); }
-.auth-matrix-head-steps { display: flex; flex-direction: column; animation: auth-matrix-glyph 2.4s steps(3, end) var(--fall-delay) infinite; }
-.auth-matrix-head-steps > span { height: var(--stream-line-height); }
-@keyframes auth-matrix-glyph { to { transform: translateY(-75%); } }
-@keyframes auth-matrix-fall {
-  from { transform: translateY(-50%); }
-  to { transform: translateY(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .auth-matrix-track { animation: none; transform: translateY(-32%); will-change: auto; }
-  .auth-matrix-head-steps { animation: none; }
+.auth-sign-in .auth-matrix-canvas {
+  opacity: .84;
+  mask-image: radial-gradient(ellipse 340px 280px at 50% 50%, rgb(0 0 0 / .24) 0%, rgb(0 0 0 / .68) 58%, #000 100%);
 }
 @media (forced-colors: active) {
   .auth-backdrop { @apply hidden; }
