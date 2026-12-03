@@ -307,7 +307,10 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
             </details>
           )}
           <section className="panel" aria-label="Project files">
-            {project.files.map(entry => (
+            {project.files.map(entry => {
+              const latest = entry.versions[0]
+              const author = resolveMember(project, null, latest.authorId, latest.author, latest.photoURL)
+              return (
               <button
                 className="mobile-file-row"
                 key={entry.path}
@@ -318,12 +321,13 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
                   <strong>{entry.name}</strong>
                   <small>
                     {entry.path.split('/').slice(0, -1).join('/') || 'Project root'} ·{' '}
-                    {entry.versions[0].author}
+                    {author.name}
                   </small>
                 </span>
-                <Badge>v{entry.versions[0].number}</Badge>
+                <Badge>v{latest.number}</Badge>
               </button>
-            ))}
+              )
+            })}
           </section>
           <div className="actions">
             <Button icon="download" onClick={() => downloadZip(project)}>
