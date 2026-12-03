@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { projectNotifications } from '../data/notifications.js'
+import { activityDate } from '../data/storage.js'
 import { Avatar, Icon, Spinner } from './ui.jsx'
 import { FileActionMenu } from './FileActions.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
@@ -355,7 +356,10 @@ export default function Notifications({
                       <strong>{item.title}</strong>
                       <span>{item.description}</span>
                       <small>{item.detail}</small>
-                      {item.date && <small>{item.date}</small>}
+                      {item.date && (() => {
+                        const date = activityDate(item.date)
+                        return <small title={date.full}><time dateTime={date.iso}>{date.label}</time></small>
+                      })()}
                     </span>
                     {isUnread(item, read) && (
                       <span className="notification-unread-dot" aria-label="Unread" />

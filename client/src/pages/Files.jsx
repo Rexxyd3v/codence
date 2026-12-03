@@ -4,6 +4,7 @@ import { inlineThreads, threadMatches } from '../components/ReviewLineThread.jsx
 import AIReview from '../components/AIReview.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { compareCode } from '../data/codeDiff.js'
+import { resolveMember } from '../data/storage.js'
 import { strToU8, zipSync } from 'fflate'
 import { Avatar, Badge, Button, Heading, Icon } from '../components/ui.jsx'
 import { FileIcon } from '../components/FileIcon.jsx'
@@ -421,17 +422,24 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
               <SelectableCode key={JSON.stringify([file.path, version.number])} file={file} version={version} askAboutLines={askAboutLines} />
             ) : <CodeBlock content={version.content} path={file.path} label={file.name + ' code'} />}
             <footer className="file-footer">
-              <Avatar name={version.author} photoURL={version.photoURL} />
-              <div className="grow">
-                <strong>
-                  {version.author} published v{version.number}
-                </strong>
-                <small>
-                  {publishedLabel}
-                  {publishedLabel && version.note ? ' · ' : ''}
-                  {version.note}
-                </small>
-              </div>
+              {(() => {
+                const author = resolveMember(project, null, version.authorId, version.author, version.photoURL)
+                return (
+                  <>
+                    <Avatar name={author.name} photoURL={author.photoURL} />
+                    <div className="grow">
+                      <strong>
+                        {author.name} published v{version.number}
+                      </strong>
+                      <small>
+                        {publishedLabel}
+                        {publishedLabel && version.note ? ' · ' : ''}
+                        {version.note}
+                      </small>
+                    </div>
+                  </>
+                )
+              })()}
               {previous && (
                 <Button kind="compact" icon="history-button" onClick={() => go('review')}>
                   Compare with v{previous.number}
@@ -514,12 +522,13 @@ export function History({ file, project, user, postComment, resolveThread, go, c
         {file.versions.map((version, index) => {
           const target = { path: file.path, version: version.number }
           const canComment = project.reviewCommentsReady !== false && (project.canPublish || (project.canDraft && version.authorId === (user.id || user.email)))
+          const author = resolveMember(project, user, version.authorId, version.author, version.photoURL)
           return (
           <Fragment key={version.number}><div className="history-row">
-            <Avatar name={version.author} photoURL={version.photoURL} />
+            <Avatar name={author.name} photoURL={author.photoURL} />
             <div className="grow">
               <strong>
-                v{version.number} · {version.author}
+                v{version.number} · {author.name}
               </strong>
               <small>
                 {version.date} · {version.note}
@@ -598,8 +607,15 @@ export function Review({ file, project, user, postComment, resolveThread, before
           </div>
         </div>
         <div className="actions muted">
-          <Avatar name={version.author} photoURL={version.photoURL} />
-          {version.author} · {version.date}
+          {(() => {
+            const author = resolveMember(project, user, version.authorId, version.author, version.photoURL)
+            return (
+              <>
+                <Avatar name={author.name} photoURL={author.photoURL} />
+                {author.name} · {version.date}
+              </>
+            )
+          })()}
           {task && <Badge>Task · {task.title}</Badge>}
         </div>
       </section>

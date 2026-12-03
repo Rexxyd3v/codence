@@ -1,22 +1,6 @@
 import { Avatar, Button, Heading, Icon } from '../components/ui.jsx'
 import { TaskIcon, TaskStatus } from '../components/tasks/TaskStatus.jsx'
-
-function activityDate(value) {
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(value || '')) return { label: value || 'Date unavailable' }
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return { label: 'Date unavailable' }
-  const today = new Date()
-  const yesterday = new Date(today)
-  yesterday.setDate(today.getDate() - 1)
-  const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date)
-  let label
-  if (date.toDateString() === today.toDateString()) label = `Today, ${time}`
-  else if (date.toDateString() === yesterday.toDateString()) label = `Yesterday, ${time}`
-  else label = new Intl.DateTimeFormat(undefined, {
-    month: 'short', day: 'numeric', ...(date.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}),
-  }).format(date)
-  return { label, iso: date.toISOString(), full: date.toLocaleString() }
-}
+import { activityDate, resolveMember } from '../data/storage.js'
 
 export default function Overview({ project, go, openFile }) {
   const total = project.tasks.length
@@ -88,12 +72,13 @@ export default function Overview({ project, go, openFile }) {
             <ul className="overview-feed">
               {project.activity.slice(0, 5).map((entry, index) => {
                 const date = activityDate(entry.date)
+                const actor = resolveMember(project, null, entry.authorId, entry.author, entry.photoURL)
                 return (
                   <li key={entry.id || `${entry.path}-${entry.date}-${index}`}>
                     <button className="overview-change" onClick={() => openFile(entry.path, 'files')}>
-                      <Avatar name={entry.author} photoURL={entry.photoURL} />
+                      <Avatar name={actor.name} photoURL={actor.photoURL} />
                       <span className="overview-change-copy">
-                        <span className="overview-change-author"><strong>{entry.author}</strong><span>{entry.action}</span></span>
+                        <span className="overview-change-author"><strong>{actor.name}</strong><span>{entry.action}</span></span>
                         <span className="overview-change-file" title={entry.path}>{entry.path}</span>
                         {entry.note && <span className="overview-change-note">{entry.note}</span>}
                       </span>

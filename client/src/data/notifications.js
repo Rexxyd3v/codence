@@ -1,15 +1,5 @@
 import { activityNotificationId, draftNotificationId, taskNotificationId } from '../../../shared/notificationIds.mjs'
-
-function resolveMember(project, user, id, fallbackName, fallbackPhotoURL) {
-  const member = project.members?.find(entry =>
-    id ? entry.id === id : fallbackName && entry.name === fallbackName
-  )
-  const isSelf = Boolean(user?.id && (id ? id === user.id : member?.id === user.id))
-  return {
-    name: (isSelf ? user.name : undefined) || member?.name || fallbackName || 'A teammate',
-    photoURL: (isSelf ? user.photoURL : undefined) || member?.photoURL || fallbackPhotoURL,
-  }
-}
+import { resolveMember } from './storage.js'
 
 export function projectNotifications(project, user) {
   const member = project.members?.find(entry => user.id
