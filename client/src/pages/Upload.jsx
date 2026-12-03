@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { compareCode } from '../data/codeDiff.js'
-import { activityDate } from '../data/storage.js'
+import { activityDate, resolveMember } from '../data/storage.js'
 import { Avatar, Badge, Button, Heading, Icon, Spinner } from '../components/ui.jsx'
 import { FileIcon, getFileMeta } from '../components/FileIcon.jsx'
 import { CodeBlock, CodeEditor } from '../components/Code.jsx'
@@ -934,6 +934,7 @@ export function ReviewUpload({
 export function Published({ file, project, go }) {
   const version = file.versions[0]
   const task = project.tasks.find(entry => entry.id === version.taskId)
+  const author = resolveMember(project, null, version.authorId, version.author, version.photoURL)
   return (
     <>
       <Heading
@@ -948,7 +949,7 @@ export function Published({ file, project, go }) {
             {file.name} was saved as v{version.number}
           </strong>
           <small>
-            {version.author} published this update{task ? ` and linked it to ${task.title}` : ''}.
+            {author.name} published this update{task ? ` and linked it to ${task.title}` : ''}.
           </small>
         </div>
       </div>
@@ -960,9 +961,9 @@ export function Published({ file, project, go }) {
           <Badge>Latest version</Badge>
         </div>
         <div className="actions">
-          <Avatar name={version.author} photoURL={version.photoURL} />
+          <Avatar name={author.name} photoURL={author.photoURL} />
           <div>
-            <strong>{version.author}</strong>
+            <strong>{author.name}</strong>
             <small>{(() => {
               const published = activityDate(version.date)
               return <time dateTime={published.iso} title={published.full}>{published.label}</time>
