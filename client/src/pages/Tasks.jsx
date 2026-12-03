@@ -365,14 +365,24 @@ export function TaskForm({
             <label>
               Assign to
               <select
+                className="task-assignee-select"
                 name="assignee"
                 disabled={!canManage}
                 defaultValue={task?.assigneeId ?? user.id}
               >
-                <option value="">Unassigned</option>
+                <button type="button">
+                  <selectedcontent />
+                </button>
+                <option value="">
+                  <span className="task-unassigned" aria-hidden="true">
+                    <TaskIcon name="person" />
+                  </span>
+                  <span className="task-assignee-name">Unassigned</span>
+                </option>
                 {project.members.map(member => (
                   <option key={member.id} value={member.id}>
-                    {member.name}
+                    <Avatar name={member.name} photoURL={member.photoURL} />
+                    <span className="task-assignee-name">{member.name}</span>
                   </option>
                 ))}
               </select>

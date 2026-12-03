@@ -84,6 +84,32 @@
 .task-form-row { @apply grid grid-cols-2 gap-4; }
 .task-detail-form input, .task-detail-form select, .task-detail-form textarea { @apply w-full; }
 .task-detail-form :disabled { opacity: .7; }
+@supports (appearance: base-select) {
+  select.task-assignee-select,
+  select.task-assignee-select::picker(select) { appearance: base-select; }
+  select.task-assignee-select { @apply flex items-center justify-between gap-2; }
+  select.task-assignee-select:not(:disabled) { @apply cursor-pointer; }
+  select.task-assignee-select > button { @apply flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left; color: inherit; font: inherit; }
+  select.task-assignee-select selectedcontent { @apply flex min-w-0 items-center gap-2; }
+  select.task-assignee-select::picker-icon { @apply shrink-0; color: var(--muted); }
+  select.task-assignee-select::picker(select) {
+    width: anchor-size(width);
+    margin-top: 4px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 12px 30px -8px rgb(0 0 0 / .35);
+  }
+  select.task-assignee-select option { @apply flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2; color: var(--ink); font-size: 13px; }
+  select.task-assignee-select option:hover,
+  select.task-assignee-select option:focus-visible { background: var(--soft); }
+  select.task-assignee-select option:checked { background: color-mix(in srgb, var(--ink) 10%, var(--surface)); font-weight: 600; }
+  select.task-assignee-select option::checkmark { order: 1; margin-left: auto; color: var(--ink); font-size: 12px; }
+}
+.task-assignee-select .avatar, .task-assignee-select .task-unassigned { @apply size-6 shrink-0; font-size: 9px; }
+.task-assignee-name { @apply truncate; }
 .task-context { @apply grid min-w-0 gap-3; }
 .task-images { @apply grid min-w-0 gap-2.5 rounded-lg border p-3; border-color: var(--line); background: var(--page); }
 .task-images h3 { font-size: 14px; }
