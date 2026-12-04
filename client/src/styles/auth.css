@@ -74,6 +74,33 @@
 .auth-reset-account { width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; text-align: left; background: var(--field); }
 .auth-reset-account span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .auth-reset-account strong { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.auth-strength {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--field);
+  text-align: left;
+}
+.auth-strength-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.auth-strength-status { font-size: 12px; font-weight: 700; color: var(--muted); }
+.auth-strength[data-tone="weak"] .auth-strength-status { color: #ff8e9e; }
+.auth-strength[data-tone="fair"] .auth-strength-status { color: #e5c47b; }
+.auth-strength[data-tone="good"] .auth-strength-status { color: #8bc2ff; }
+.auth-strength[data-tone="strong"] .auth-strength-status { color: #6be59d; }
+.auth-strength-track { height: 4px; overflow: hidden; border-radius: 99px; background: var(--soft); }
+.auth-strength-fill { height: 100%; border-radius: 99px; background: var(--muted); transition: width .2s ease, background-color .2s ease; }
+.auth-strength[data-tone="weak"] .auth-strength-fill { background: #ff6b81; }
+.auth-strength[data-tone="fair"] .auth-strength-fill { background: #d9bb82; }
+.auth-strength[data-tone="good"] .auth-strength-fill { background: #7ab6ff; }
+.auth-strength[data-tone="strong"] .auth-strength-fill { background: #38ff87; }
+.auth-strength-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.auth-strength-list li { display: flex; align-items: center; gap: 8px; }
+.auth-strength-list li svg { flex-shrink: 0; opacity: .7; }
+.auth-strength-list li.is-met { color: var(--ink); }
+.auth-strength-list li.is-met svg { color: #38ff87; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .auth-strength-fill { transition: none; } }
 .auth-password-options { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); }
 .auth-password-options button { color: var(--ink); min-height: 36px; padding-inline: 4px; border-radius: 4px; font-weight: 600; }
 .auth-link-check { display: flex; align-items: center; gap: 9px; color: var(--muted); padding: 16px; }

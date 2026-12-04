@@ -15,6 +15,59 @@ import {
 
 export const authPages = ['sign-in', 'google', 'email', 'create-account', 'reset-password']
 
+const passwordChecks = [
+  { id: 'length', label: 'At least 8 characters', test: value => value.length >= 8 },
+  { id: 'upper', label: 'An uppercase letter', test: value => /[A-Z]/.test(value) },
+  { id: 'lower', label: 'A lowercase letter', test: value => /[a-z]/.test(value) },
+  { id: 'number', label: 'A number', test: value => /\d/.test(value) },
+  { id: 'symbol', label: 'A symbol (for example !, @, or #)', test: value => /[^A-Za-z0-9]/.test(value) },
+]
+
+function passwordStrength(value) {
+  if (!value) return { label: 'Not entered', tone: 'empty', score: 0, met: [] }
+  const met = passwordChecks.map(rule => rule.test(value))
+  const count = met.filter(Boolean).length
+  if (count <= 2 || value.length < 8) return { label: 'Weak', tone: 'weak', score: Math.max(1, count), met }
+  if (count === 3) return { label: 'Fair', tone: 'fair', score: 3, met }
+  if (count === 4) return { label: 'Good', tone: 'good', score: 4, met }
+  return { label: 'Strong', tone: 'strong', score: 5, met }
+}
+
+function PasswordStrength({ id, password }) {
+  const { label, tone, score, met } = passwordStrength(password)
+  return (
+    <div id={id} className="auth-strength" data-tone={tone}>
+      <div className="auth-strength-header">
+        <strong>Password strength</strong>
+        <span className="auth-strength-status" aria-live="polite">{label}</span>
+      </div>
+      <div className="auth-strength-track" aria-hidden="true">
+        <div className="auth-strength-fill" style={{ width: `${(score / passwordChecks.length) * 100}%` }} />
+      </div>
+      <ul className="auth-strength-list">
+        {passwordChecks.map((rule, index) => {
+          const passed = Boolean(met[index])
+          return (
+            <li key={rule.id} className={passed ? 'is-met' : undefined}>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                {passed ? (
+                  <>
+                    <circle cx="8" cy="8" r="7" fill="currentColor" fillOpacity="0.16" stroke="currentColor" strokeWidth="1.4" />
+                    <path d="M5 8.2 7 10.2 11.2 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                  </>
+                ) : (
+                  <circle cx="8" cy="8" r="6.5" stroke="currentColor" strokeWidth="1.3" />
+                )}
+              </svg>
+              <span>{rule.label}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 export default function Auth({ page, invitation }) {
   const creating = page === 'create-account'
   const resetting = page === 'reset-password'
@@ -26,6 +79,7 @@ export default function Auth({ page, invitation }) {
   const [verificationEmail, setVerificationEmail] = useState('')
   const [resendCooldown, setResendCooldown] = useState(0)
   const [unverifiedIdentifier, setUnverifiedIdentifier] = useState('')
+  const [passwordValue, setPasswordValue] = useState('')
 
   useEffect(() => {
     if (resendCooldown <= 0) return
@@ -224,10 +278,14 @@ export default function Auth({ page, invitation }) {
                   autoComplete={creating ? 'new-password' : 'current-password'}
                   minLength={creating ? 8 : undefined}
                   maxLength={128}
+                  value={creating ? passwordValue : undefined}
+                  onChange={creating ? event => setPasswordValue(event.target.value) : undefined}
+                  aria-describedby={creating ? 'auth-password-strength' : undefined}
                   required
                 />
               </label>
             )}
+            {creating && <PasswordStrength id="auth-password-strength" password={passwordValue} />}
             {signingIn && (
               <a className="auth-forgot" href="#reset-password">
                 Forgot password?
