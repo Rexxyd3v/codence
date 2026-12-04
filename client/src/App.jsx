@@ -294,6 +294,12 @@ function WorkspaceApp() {
     return data?.completion || ''
   }, [project.id, session.account])
 
+  function suggestChangelog(target) {
+    return api('/ai/projects/' + encodeURIComponent(project.id) + '/changelog', {
+      method: 'POST', body: target, timeout: 45_000,
+    })
+  }
+
   const rememberProject = useCallback(next => {
     if (next.legacyId) {
       setProjectId(current => (current === next.legacyId ? next.id : current))
@@ -1060,6 +1066,7 @@ function WorkspaceApp() {
           resolveThread={resolveReviewThread}
           decideReview={decideReview}
           completeCode={project.canAskAI && project.canDraft && aiAutocomplete ? completeCode : undefined}
+          suggestChangelog={project.canAskAI && project.canDraft ? suggestChangelog : undefined}
           fromReviewInbox={route.params.get('from') === 'reviews'}
           reviewInboxView={route.params.get('view')}
           userId={user.id || user.email}

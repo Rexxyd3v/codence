@@ -180,6 +180,28 @@ export function assistantRoutes(
     response.json({ completion })
   })
 
+  router.post('/ai/projects/:id/changelog', authenticate, limit, async (request, response) => {
+    const identity = request.identity
+    const project = await store.get(request.params.id)
+    requirePermission(project, identity, 'ai.ask')
+    requirePermission(project, identity, 'files.draft')
+    const path = filePath(request.body?.path)
+    const before = typeof request.body?.before === 'string' ? request.body.before : ''
+    const after = codeContent(request.body?.after)
+    if (before === after) fail(400, 'There are no code changes to summarize.')
+    if (isPrivateSource(path, before) || isPrivateSource(path, after))
+      fail(400, 'Choose a source file without private credentials.')
+    if (Buffer.byteLength(before) + Buffer.byteLength(after) > 60_000)
+      fail(400, 'Choose versions with a combined size under 60 KB for AI summary.')
+    const user = await store.syncUser(identity)
+    const result = await ask(
+      user.provider,
+      { changelog: { path, before, after } },
+      await personalCredentials(user)
+    )
+    response.json({ note: result.note.trim().slice(0, 300) })
+  })
+
   router.post('/ai/projects/:id/review', authenticate, limit, async (request, response) => {
     const { identity, body } = request
     const project = await store.get(request.params.id)

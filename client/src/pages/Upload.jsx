@@ -611,6 +611,32 @@ export function RenameUpload({ draft, project, go, reviewUpload }) {
   )
 }
 
+function suggestReviewerFromHistory(file, reviewers) {
+  if (!file?.versions?.length || !reviewers.length) return null
+  const scores = new Map(reviewers.map(member => [member.id, 0]))
+  const total = file.versions.length
+  file.versions.forEach((version, index) => {
+    if (version.authorId && scores.has(version.authorId)) {
+      scores.set(version.authorId, scores.get(version.authorId) + (total - index) * 2 + 1)
+    }
+    for (const comment of version.comments || []) {
+      if (comment.authorId && scores.has(comment.authorId)) {
+        scores.set(comment.authorId, scores.get(comment.authorId) + 1)
+      }
+    }
+  })
+  let best = null
+  let bestScore = 0
+  for (const member of reviewers) {
+    const score = scores.get(member.id) || 0
+    if (score > bestScore) {
+      best = member
+      bestScore = score
+    }
+  }
+  return best
+}
+
 export function ReviewUpload({
   draft,
   draftSaved,
@@ -631,6 +657,7 @@ export function ReviewUpload({
   postComment,
   resolveThread,
   completeCode,
+  suggestChangelog,
   decideReview,
   reviewCode,
 }) {
@@ -642,6 +669,8 @@ export function ReviewUpload({
     changes.some(change => change.added || change.removed)
   const [resolved, setResolved] = useState(draft.content)
   const [note, setNote] = useState(draft.note || '')
+  const [generatingNote, setGeneratingNote] = useState(false)
+  const [noteError, setNoteError] = useState('')
   const [message, setMessage] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [requestingChanges, setRequestingChanges] = useState(false)
@@ -649,6 +678,7 @@ export function ReviewUpload({
   const [reviewerChoice, setReviewerChoice] = useState(null)
   const reviewers = project.members.filter(member => member.id !== (draft.authorId || userId) &&
     project.eligibleReviewerIds?.includes(member.id))
+  const suggestedReviewer = suggestReviewerFromHistory(file, reviewers)
   const selectedReviewerId = reviewerChoice ?? draft.reviewerId ?? ''
   const reviewerId = reviewers.some(member => member.id === selectedReviewerId) ? selectedReviewerId : ''
   const assignedReviewer = project.members.find(member => member.id === draft.reviewerId)
@@ -799,10 +829,38 @@ export function ReviewUpload({
         </section>
       )}
       {!readOnly && <section className="panel padded stack-form review-author-note">
-        <label>What changed and why
-          <textarea value={note} onChange={event => setNote(event.target.value)} rows={3} maxLength={300} placeholder="Describe what you changed and why it was needed…" />
-          <small>This explanation is saved with the draft and published version. Up to 300 characters.</small>
-        </label>
+        <div className="panel-heading">
+          <label htmlFor="review-author-note-input">What changed and why</label>
+          {suggestChangelog && resolved !== (latest?.content || '') && (
+            <Button
+              kind="compact"
+              icon="spark-button"
+              busy={generatingNote}
+              disabled={generatingNote}
+              onClick={async () => {
+                setNoteError('')
+                setGeneratingNote(true)
+                try {
+                  const result = await suggestChangelog({
+                    path: draft.path,
+                    before: latest?.content || '',
+                    after: resolved,
+                  })
+                  if (result?.note) setNote(result.note.slice(0, 300))
+                } catch (err) {
+                  setNoteError(err.message || 'Could not generate a summary right now.')
+                } finally {
+                  setGeneratingNote(false)
+                }
+              }}
+            >
+              {generatingNote ? 'Summarizing…' : 'Generate with AI'}
+            </Button>
+          )}
+        </div>
+        <textarea id="review-author-note-input" value={note} onChange={event => setNote(event.target.value)} rows={3} maxLength={300} placeholder="Describe what you changed and why it was needed…" />
+        <small>This explanation is saved with the draft and published version. Up to 300 characters.</small>
+        {noteError && <p className="form-error" role="alert">{noteError}</p>}
       </section>}
       <ReviewDiscussion
         members={project.members}
@@ -848,8 +906,24 @@ export function ReviewUpload({
                 Reviewer
                 <select value={reviewerId} onChange={event => setReviewerChoice(event.target.value)}>
                   <option value="">Any reviewer</option>
-                  {reviewers.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+                  {reviewers.map(member => (
+                    <option key={member.id} value={member.id}>
+                      {member.name}{suggestedReviewer?.id === member.id ? ' (Suggested)' : ''}
+                    </option>
+                  ))}
                 </select>
+                {suggestedReviewer && reviewerId !== suggestedReviewer.id && (
+                  <small className="muted">
+                    Suggested from file history:{' '}
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setReviewerChoice(suggestedReviewer.id)}
+                    >
+                      Assign {suggestedReviewer.name}
+                    </button>
+                  </small>
+                )}
               </label>
             )}
           </div>
