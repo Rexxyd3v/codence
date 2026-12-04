@@ -630,6 +630,7 @@ export function ReviewUpload({
   userId,
   postComment,
   resolveThread,
+  completeCode,
   decideReview,
   reviewCode,
 }) {
@@ -793,6 +794,7 @@ export function ReviewUpload({
             value={resolved}
             onChange={setResolved}
             rows={7}
+            onComplete={completeCode}
           />
         </section>
       )}

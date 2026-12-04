@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import Editor from 'react-simple-code-editor'
 import { Prism, useTokenize } from 'prism-react-renderer'
 import { reviewLineId } from '../data/codeDiff.js'
@@ -136,28 +136,147 @@ export function CodeBlock({ content, path, changes, side, firstLine = 1, label, 
   )
 }
 
-export function CodeEditor({ label, path, value, onChange, rows }) {
+export function CodeEditor({ label, path, value, onChange, rows, onComplete }) {
   const id = useId()
+  const scrollRef = useRef(null)
+  const timerRef = useRef(0)
+  const abortRef = useRef(null)
+  const [thinking, setThinking] = useState(false)
+  const [suggestion, setSuggestion] = useState(null)
+
+  const active = Boolean(onComplete)
+
+  function cancelPending() {
+    window.clearTimeout(timerRef.current)
+    abortRef.current?.abort()
+    abortRef.current = null
+    setThinking(false)
+  }
+
+  useEffect(() => () => {
+    window.clearTimeout(timerRef.current)
+    abortRef.current?.abort()
+  }, [])
+
+  function scheduleCompletion(nextValue, cursor, delayMs = 650) {
+    cancelPending()
+    setSuggestion(null)
+    if (!active || cursor == null || !path) return
+    const prefix = nextValue.slice(0, cursor)
+    const suffix = nextValue.slice(cursor)
+    // Only suggest at end-of-line or before closing/whitespace to avoid fighting mid-word typing.
+    if (prefix.trim().length < 4 || (suffix.length > 0 && !/^[\s)\]}'"`,;]/.test(suffix))) return
+
+    timerRef.current = window.setTimeout(async () => {
+      const controller = new AbortController()
+      abortRef.current = controller
+      setThinking(true)
+      try {
+        const raw = await onComplete(
+          { path, prefix: prefix.slice(-6000), suffix: suffix.slice(0, 2000) },
+          controller.signal
+        )
+        if (controller.signal.aborted || !raw) return
+        // Avoid duplicating leading whitespace already typed on the current line.
+        const currentLinePrefix = prefix.split(/\r?\n/).pop() || ''
+        let text = raw
+        if (/^[ \t]+$/.test(currentLinePrefix) && text.startsWith(currentLinePrefix)) {
+          text = text.slice(currentLinePrefix.length)
+        }
+        if (text.trim()) setSuggestion({ text, offset: cursor })
+      } catch {
+        // Ignore aborted or transient autocomplete failures so typing stays uninterrupted.
+      } finally {
+        if (!controller.signal.aborted) setThinking(false)
+      }
+    }, delayMs)
+  }
+
+  function handleChange(nextValue) {
+    const textarea = document.getElementById(id)
+    const cursor = textarea ? textarea.selectionStart : nextValue.length
+    onChange(nextValue)
+    scheduleCompletion(nextValue, cursor)
+  }
+
+  function handleKeyDown(event) {
+    if (active && event.ctrlKey && event.code === 'Space') {
+      event.preventDefault()
+      const textarea = event.currentTarget
+      scheduleCompletion(value, textarea.selectionStart, 0)
+      return
+    }
+    if (!suggestion) {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+        cancelPending()
+      }
+      return
+    }
+    if (event.key === 'Tab' && !event.shiftKey) {
+      event.preventDefault()
+      const { text, offset } = suggestion
+      const nextValue = value.slice(0, offset) + text + value.slice(offset)
+      cancelPending()
+      setSuggestion(null)
+      onChange(nextValue)
+      const nextCursor = offset + text.length
+      window.requestAnimationFrame(() => {
+        const textarea = document.getElementById(id)
+        if (textarea) {
+          textarea.focus()
+          textarea.setSelectionRange(nextCursor, nextCursor)
+        }
+      })
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      cancelPending()
+      setSuggestion(null)
+    }
+  }
+
+  const extraLines = suggestion ? Math.max(0, suggestion.text.split(/\r?\n/).length - 1) : 0
 
   return (
     <div className="code-field">
-      <label htmlFor={id}>{label}</label>
-      <div className="code-editor-scroll">
+      <div className="code-field-header">
+        <label htmlFor={id}>{label}</label>
+        {onComplete && (suggestion || thinking) && (
+          <div className="code-autocomplete-bar">
+            <span className="code-autocomplete-hint" aria-live="polite">
+              {suggestion ? 'Tab to accept · Esc to dismiss' : 'AI thinking…'}
+            </span>
+          </div>
+        )}
+      </div>
+      <div className="code-editor-scroll" ref={scrollRef}>
         <Editor
           className="code-editor"
           textareaId={id}
           textareaClassName="code-input"
           preClassName="code-highlight"
           value={value}
-          onValueChange={onChange}
+          onValueChange={handleChange}
+          onKeyDown={handleKeyDown}
+          onClick={() => { if (suggestion) setSuggestion(null) }}
           highlight={content => (
             <>
-              <HighlightedText content={content} path={path} />
+              {suggestion && suggestion.offset <= content.length ? (
+                <>
+                  <HighlightedText content={content.slice(0, suggestion.offset)} path={path} />
+                  <span className="code-ghost-text" aria-hidden="true">{suggestion.text}</span>
+                  <HighlightedText content={content.slice(suggestion.offset)} path={path} />
+                </>
+              ) : (
+                <HighlightedText content={content} path={path} />
+              )}
               <br />
             </>
           )}
           padding={12}
-          style={{ '--editor-rows': rows }}
+          style={{
+            '--editor-rows': rows,
+            ...(extraLines ? { paddingBottom: `calc(12px + ${extraLines * 1.6}em)` } : {}),
+          }}
           ignoreTabKey
         />
       </div>

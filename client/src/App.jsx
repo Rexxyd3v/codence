@@ -55,6 +55,7 @@ export default function App() {
 function WorkspaceApp() {
   const [route, setRoute] = useState(readRoute)
   const [savedTheme, setTheme] = useStoredState('codence-theme', 'dark')
+  const [aiAutocomplete, setAiAutocomplete] = useStoredState('codence-ai-autocomplete', true)
   const session = useAccount()
   const user = session.profile
   const theme = savedTheme === 'light' ? 'light' : 'dark'
@@ -285,6 +286,13 @@ function WorkspaceApp() {
       method: 'POST', body: target, signal, timeout: 105_000,
     })
   }
+
+  const completeCode = useCallback(async (target, signal) => {
+    const data = await request('/ai/projects/' + encodeURIComponent(project.id) + '/complete', {
+      method: 'POST', account: session.account, body: target, signal, timeout: 15_000,
+    })
+    return data?.completion || ''
+  }, [project.id, session.account])
 
   const rememberProject = useCallback(next => {
     if (next.legacyId) {
@@ -950,7 +958,14 @@ function WorkspaceApp() {
       )
       break
     case 'edit-file':
-      screen = <EditFile file={file} go={go} reviewUpload={reviewUpload} />
+      screen = (
+        <EditFile
+          file={file}
+          go={go}
+          reviewUpload={reviewUpload}
+          completeCode={project.canAskAI && project.canDraft && aiAutocomplete ? completeCode : undefined}
+        />
+      )
       break
     case 'history':
       screen = (
@@ -1044,6 +1059,7 @@ function WorkspaceApp() {
           postComment={postReviewComment}
           resolveThread={resolveReviewThread}
           decideReview={decideReview}
+          completeCode={project.canAskAI && project.canDraft && aiAutocomplete ? completeCode : undefined}
           fromReviewInbox={route.params.get('from') === 'reviews'}
           reviewInboxView={route.params.get('view')}
           userId={user.id || user.email}
@@ -1185,6 +1201,8 @@ function WorkspaceApp() {
         <AISettings
           provider={provider}
           chooseProvider={chooseProvider}
+          autocomplete={aiAutocomplete}
+          setAutocomplete={setAiAutocomplete}
           go={go}
           settings={aiSettings}
           loading={loadingAiSettings}

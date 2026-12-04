@@ -460,7 +460,7 @@ export function Files({ project, file, fileOpened, go, openFile, removeFile, rem
   )
 }
 
-export function EditFile({ file, go, reviewUpload }) {
+export function EditFile({ file, go, reviewUpload, completeCode }) {
   // Keep the starting version so incoming updates are reviewed as conflicts.
   const [version] = useState(file.versions[0])
   const [content, setContent] = useState(version.content)
@@ -490,6 +490,7 @@ export function EditFile({ file, go, reviewUpload }) {
           value={content}
           onChange={setContent}
           rows={16}
+          onComplete={completeCode}
         />
         <div className="actions form-actions">
           <Button onClick={() => go('files')}>Cancel</Button>

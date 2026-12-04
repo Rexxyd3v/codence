@@ -90,6 +90,12 @@ export function assistantRoutes(
     keyGenerator: request => request.identity.id,
     message: { error: 'Too many settings requests. Try again in a minute.' },
   })
+  const completeLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    keyGenerator: request => request.identity.id,
+    message: { error: 'Too many autocomplete requests. Pause briefly and try again.' },
+  })
 
   async function personalCredentials(user) {
     if (user.provider === 'gemini') return {}
@@ -153,6 +159,26 @@ export function assistantRoutes(
       })
     }
   )
+
+  router.post('/ai/projects/:id/complete', authenticate, completeLimit, async (request, response) => {
+    const identity = request.identity
+    const project = await store.get(request.params.id)
+    requirePermission(project, identity, 'ai.ask')
+    requirePermission(project, identity, 'files.draft')
+    const path = filePath(request.body?.path)
+    const prefix = typeof request.body?.prefix === 'string' ? request.body.prefix.slice(-12_000) : ''
+    const suffix = typeof request.body?.suffix === 'string' ? request.body.suffix.slice(0, 4_000) : ''
+    if (!prefix.trim()) return response.json({ completion: '' })
+    if (isPrivateSource(path, prefix + '\n' + suffix)) return response.json({ completion: '' })
+    const user = await store.syncUser(identity)
+    const result = await ask(
+      user.provider,
+      { complete: { path, prefix, suffix } },
+      await personalCredentials(user)
+    )
+    const completion = typeof result?.completion === 'string' ? result.completion.slice(0, 2000) : ''
+    response.json({ completion })
+  })
 
   router.post('/ai/projects/:id/review', authenticate, limit, async (request, response) => {
     const { identity, body } = request

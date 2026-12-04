@@ -532,6 +532,8 @@ function AiSettingsFeedback({ loading, error, retry }) {
 export function AISettings({
   provider,
   chooseProvider,
+  autocomplete,
+  setAutocomplete,
   go,
   settings,
   loading,
@@ -596,6 +598,26 @@ export function AISettings({
                 </button>
               )
             })}
+            <h2>Editor autocomplete</h2>
+            <button
+              className="provider-row"
+              type="button"
+              aria-pressed={autocomplete}
+              onClick={() => setAutocomplete(!autocomplete)}
+            >
+              <span className="icon-tile">
+                <Icon name="spark-button" />
+              </span>
+              <span className="grow">
+                <strong>AI inline autocomplete</strong>
+                <small>
+                  Show multi-line ghost text suggestions while editing code (Tab to accept, Esc to dismiss).
+                </small>
+              </span>
+              <div className="actions">
+                <Badge>{autocomplete ? 'On' : 'Off'}</Badge>
+              </div>
+            </button>
           </section>
           <section className="panel padded context-panel">
             <div className="actions">
